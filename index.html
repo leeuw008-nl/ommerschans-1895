@@ -327,8 +327,8 @@ renderer.domElement.addEventListener('wheel',e=>{if(!overzicht)return;e.preventD
 // Vogelvlucht: camera vliegt de route van de routekaart (wereld: x=oost, z=-noord).
 // Dit blok stuurt alleen pos/yaw/pitch aan; de bestaande camera-code in animate() doet de rest.
 (function(){
-const VLUCHT_PUNTEN=[[4,26,82],[3.8,10,62],[3.8,3.5,49],[-2,3.5,40],[-8.5,4.5,4.7],[-20,3.5,20],[-28.6,3,38],[-28.6,3,-32],[-10,3,-32],[-10,3,-50],[20,6.5,-50],[52,6.5,-50],[52,3,4],[52,3,38],[40,3,45],[10,3,45]];
-const VLUCHT_SNEL=[20,14,8,10,10,10,4.5,4.5,4.5,4.5,4.5,4.5,4.5,8,8];
+const VLUCHT_PUNTEN=[[4,26,82],[3.8,12,68],[3.8,3.5,62],[3.8,3.5,49],[-2,3.5,40],[-8.5,4.5,4.7],[-20,3.5,20],[-28.6,3,38],[-28.6,3,-32],[-10,3,-32],[-10,3,-50],[20,8,-50],[52,8,-50],[52,8,4],[52,3,4],[52,3,38],[40,3,45],[10,3,45]];
+const VLUCHT_SNEL=[20,14,8,10,10,10,6,4.5,8,6,4.5,6,6,4.5,4.5,8,8];
 let vluchtActief=false,vluchtCurve=null,vluchtLengte=0,vluchtAfstand=0,vluchtCum=[],vluchtLaatst=performance.now();
 function startVlucht(){stopTour();exitOverzicht();vlieg=true;document.getElementById('ruimtes').style.display='none';document.getElementById('panel').style.display='none';const pts=VLUCHT_PUNTEN.map(p=>new THREE.Vector3(p[0],p[1],p[2]));vluchtCurve=new THREE.CatmullRomCurve3(pts,false,'centripetal',0.5);vluchtLengte=vluchtCurve.getLength();vluchtCum=[0];for(let i=1;i<pts.length;i++)vluchtCum.push(vluchtCum[i-1]+pts[i].distanceTo(pts[i-1]));vluchtAfstand=0;vluchtActief=true;document.getElementById('vliegStop').style.display='flex';}
 function stopVlucht(landen){if(!vluchtActief)return;vluchtActief=false;document.getElementById('vliegStop').style.display='none';if(landen!==false){pos.y=Math.max(0,pos.y-OOG);vlieg=false;}}
@@ -344,6 +344,7 @@ if(!document.getElementById('vliegStop')){document.body.insertAdjacentHTML('befo
 const _sma=setMenuActief;
 setMenuActief=function(id){_sma(id);const mv=document.getElementById('mVlieg');if(mv)mv.classList.toggle('actief',id==='mVlieg');if(id!=='mVlieg')stopVlucht(false);};
 })();
+
 
 function animate(){
  requestAnimationFrame(animate);
