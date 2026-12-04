@@ -324,6 +324,27 @@ pokeControls();
 ['pointerdown','pointermove','touchstart','touchmove','wheel','keydown'].forEach(ev=>addEventListener(ev,pokeControls,{passive:true}));
 renderer.domElement.addEventListener('wheel',e=>{if(!overzicht)return;e.preventDefault();overDist=Math.min(400,Math.max(50,overDist*(1+e.deltaY*0.001)));},{passive:false});
 
+// Vogelvlucht: camera vliegt de route van de routekaart (wereld: x=oost, z=-noord).
+// Dit blok stuurt alleen pos/yaw/pitch aan; de bestaande camera-code in animate() doet de rest.
+(function(){
+const VLUCHT_PUNTEN=[[4,26,82],[3.8,10,62],[3.8,3.5,49],[-2,3.5,40],[-8.5,4.5,4.7],[-20,3.5,20],[-28.6,3,38],[-28.6,3,-32],[-10,3,-32],[-10,3,-50],[20,6.5,-50],[52,6.5,-50],[52,3,4],[52,3,38],[40,3,45],[10,3,45]];
+const VLUCHT_SNEL=[20,14,8,10,10,10,4.5,4.5,4.5,4.5,4.5,4.5,4.5,8,8];
+let vluchtActief=false,vluchtCurve=null,vluchtLengte=0,vluchtAfstand=0,vluchtCum=[],vluchtLaatst=performance.now();
+function startVlucht(){stopTour();exitOverzicht();vlieg=true;document.getElementById('ruimtes').style.display='none';document.getElementById('panel').style.display='none';const pts=VLUCHT_PUNTEN.map(p=>new THREE.Vector3(p[0],p[1],p[2]));vluchtCurve=new THREE.CatmullRomCurve3(pts,false,'centripetal',0.5);vluchtLengte=vluchtCurve.getLength();vluchtCum=[0];for(let i=1;i<pts.length;i++)vluchtCum.push(vluchtCum[i-1]+pts[i].distanceTo(pts[i-1]));vluchtAfstand=0;vluchtActief=true;document.getElementById('vliegStop').style.display='flex';}
+function stopVlucht(landen){if(!vluchtActief)return;vluchtActief=false;document.getElementById('vliegStop').style.display='none';if(landen!==false){pos.y=Math.max(0,pos.y-OOG);vlieg=false;}}
+function vluchtSnelheid(s){for(let i=0;i<VLUCHT_SNEL.length;i++){if(s<=vluchtCum[i+1])return VLUCHT_SNEL[i];}return VLUCHT_SNEL[VLUCHT_SNEL.length-1];}
+function updateVlucht(dt){vluchtAfstand+=vluchtSnelheid(vluchtAfstand)*dt;if(vluchtAfstand>=vluchtLengte){const e=vluchtCurve.getPointAt(1),v=vluchtCurve.getPointAt(0.995);const d=new THREE.Vector3().subVectors(e,v).normalize();yaw=Math.atan2(-d.x,-d.z);pitch=Math.asin(Math.max(-1,Math.min(1,d.y)));pos.set(e.x,e.y-OOG,e.z);stopVlucht();return;}const u=vluchtAfstand/vluchtLengte;const p=vluchtCurve.getPointAt(u);const ahead=vluchtCurve.getPointAt(Math.min(1,u+0.02));const d=new THREE.Vector3().subVectors(ahead,p).normalize();yaw=Math.atan2(-d.x,-d.z);pitch=Math.asin(Math.max(-1,Math.min(1,d.y)));pos.set(p.x,p.y-OOG,p.z);}
+function vluchtLus(){requestAnimationFrame(vluchtLus);const nu=performance.now();const dt=Math.min((nu-vluchtLaatst)/1000,0.05);vluchtLaatst=nu;if(vluchtActief)updateVlucht(dt);}
+vluchtLus();
+// Menu-knop + stop-knop zelf aanmaken (bestaande code blijft onaangeroerd)
+const mTour=document.getElementById('mTour');
+if(mTour&&!document.getElementById('mVlieg')){mTour.insertAdjacentHTML('afterend','<button id="mVlieg">🦅 Vogelvlucht</button>');document.getElementById('mVlieg').onclick=()=>{setMenuActief('mVlieg');sluitMenu();startVlucht();};}
+if(!document.getElementById('vliegStop')){document.body.insertAdjacentHTML('beforeend','<div id="vliegStop" style="position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:12;display:none"><button id="vliegStopBtn" class="warn">■ Stop vogelvlucht</button></div>');document.getElementById('vliegStopBtn').onclick=()=>stopVlucht();}
+// Andere menukeuze stopt de vlucht; mVlieg netjes mee laten oplichten
+const _sma=setMenuActief;
+setMenuActief=function(id){_sma(id);const mv=document.getElementById('mVlieg');if(mv)mv.classList.toggle('actief',id==='mVlieg');if(id!=='mVlieg')stopVlucht(false);};
+})();
+
 function animate(){
  requestAnimationFrame(animate);
  const dt=Math.min(clock.getDelta(),0.05);
