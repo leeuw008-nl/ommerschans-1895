@@ -588,4 +588,167 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
 })();
 </script>
 
+<script>
+// MENU + VOGELVLUCHT: bollen in openbaar menu, oude inlog spiegelen, knoppen opschonen
+// Vervangt het vorige BOLLEN-blok (dat maakte een kaartje in Beheer; dit blok ruimt dat zelf op).
+(function(){
+  // ---------- 1) ORANJE BOLLEN als optie in het openbare menu ----------
+  var BOLLEN_KEY='ommerschans_bollen';
+  function bollenAan(){ return localStorage.getItem(BOLLEN_KEY)!=='uit'; }
+  function vindBollen(){
+    if(window.hsGroup) return window.hsGroup;
+    if(!window.scene) return null;
+    var gevonden=null;
+    window.scene.traverse(function(o){
+      if(gevonden) return;
+      if(o.isGroup && o.children && o.children.some(function(c){return c.userData && c.userData.hot!==undefined;})) gevonden=o;
+    });
+    return gevonden;
+  }
+  function pasBollenToe(){
+    var g=vindBollen();
+    if(!g) return false;
+    var aan=bollenAan();
+    g.visible=aan;
+    g.traverse(function(o){
+      if(!o.isMesh) return;
+      if(!aan){
+        if(!o.userData._raycast) o.userData._raycast=o.raycast;
+        o.raycast=function(){};
+      }else if(o.userData._raycast){
+        o.raycast=o.userData._raycast;
+        delete o.userData._raycast;
+      }
+    });
+    return true;
+  }
+  function tekenBollenKnop(){
+    var knop=document.getElementById('menuBollen');
+    if(knop) knop.textContent = bollenAan() ? '🟠 Oranje bollen: aan' : '⚪ Oranje bollen: uit';
+  }
+  function bouwBollenKnop(){
+    var menu=document.getElementById('menu'); if(!menu) return;
+    var knop=document.getElementById('menuBollen');
+    if(!knop){
+      knop=document.createElement('button');
+      knop.id='menuBollen';
+      knop.onclick=function(){
+        localStorage.setItem(BOLLEN_KEY, bollenAan() ? 'uit' : 'aan');
+        pasBollenToe();
+        tekenBollenKnop();
+        // menu blijft open, zodat je de knop ziet omschakelen
+      };
+      var anker=document.getElementById('beheerSep') || document.getElementById('menuSluit');
+      if(anker) menu.insertBefore(knop, anker);
+      else menu.appendChild(knop);
+    }
+    tekenBollenKnop();
+  }
+
+  // ---------- 2) Nieuwe inlog spiegelen naar oude sleutel ----------
+  // Vogelvlucht-beheer kijkt nog naar de oude inlog-sleutel. Die vullen we hier
+  // mee in, zodat dat venster je gewoon als ingelogd herkent.
+  function spiegelLogin(){
+    try{
+      var a=JSON.parse(localStorage.getItem('ommerschans_admin')||'null');
+      var s=localStorage.getItem('ommerschans_beheer_sessie')||'';
+      if(a && s && s===a.user){ localStorage.setItem('ommerschans_login', s); }
+      else { localStorage.removeItem('ommerschans_login'); }
+    }catch(e){}
+  }
+
+  // ---------- 2b/3/4/5) Vogelvlucht-beheer opschonen ----------
+  function verbergEl(el){
+    if(!el) return;
+    el.style.display='none';
+    var p=el.parentElement;
+    if(p && p.id!=='vliegBeheer' && p.textContent.trim()==='') p.style.display='none';
+  }
+  function fixVliegBeheer(){
+    var panel=document.getElementById('vliegBeheer'); if(!panel) return;
+    // Inlog-gedeelte in dit venster heeft geen nut meer (hoofdlogin regelt het)
+    panel.querySelectorAll('button').forEach(function(b){
+      if(b.textContent.trim()==='Inloggen') b.style.display='none';
+    });
+    panel.querySelectorAll('input').forEach(function(inp){
+      var ph=(inp.placeholder||'')+' '+(inp.id||'')+' '+(inp.name||'');
+      if(/wachtwoord|gebruikersnaam|password|login/i.test(ph)){
+        verbergEl(inp);
+        var lb=panel.querySelector('label[for="'+inp.id+'"]');
+        if(lb) lb.style.display='none';
+        if(inp.closest('label')) inp.closest('label').style.display='none';
+      }
+    });
+    // "Geen account"-regel verbergen
+    var cands=[];
+    panel.querySelectorAll('*').forEach(function(el){
+      if(el.textContent.indexOf('Geen account')!==-1) cands.push(el);
+    });
+    cands.filter(function(el){
+      return !Array.from(el.children).some(function(ch){return ch.textContent.indexOf('Geen account')!==-1;});
+    }).forEach(function(el){ verbergEl(el); });
+
+    // 3) "Bollen aan" heeft geen functie -> verbergen
+    panel.querySelectorAll('label').forEach(function(lb){
+      if(lb.textContent.indexOf('Bollen')!==-1){
+        lb.style.display='none';
+        var inp=lb.querySelector('input');
+        if(inp) inp.style.display='none';
+        if(lb.htmlFor){ var ref=document.getElementById(lb.htmlFor); if(ref) ref.style.display='none'; }
+      }
+    });
+    panel.querySelectorAll('input').forEach(function(inp){
+      if(/bollen/i.test(inp.id||'')){
+        inp.style.display='none';
+        var lb2=panel.querySelector('label[for="'+inp.id+'"]');
+        if(lb2) lb2.style.display='none';
+      }
+    });
+    panel.querySelectorAll('button').forEach(function(b){
+      if(b.textContent.indexOf('Bollen')!==-1) b.style.display='none';
+    });
+
+    // 4) "Opslaan + vliegen" -> "vliegen"; "Vliegen met nummers" weg
+    panel.querySelectorAll('button').forEach(function(b){
+      var t=b.textContent;
+      if(t.indexOf('Opslaan + vliegen')!==-1 && t!=='▶ vliegen') b.textContent='▶ vliegen';
+      else if(t.indexOf('Vliegen met nummers')!==-1) b.style.display='none';
+    });
+
+    // 5) "Punt hier toevoegen" + "Punt invoegen" -> alleen "Punt invoegen"
+    panel.querySelectorAll('button').forEach(function(b){
+      var t=b.textContent.trim();
+      if(t.indexOf('Punt hier toevoegen')!==-1) b.style.display='none';
+      else if(t.indexOf('Punt invoegen')!==-1 && t!=='Punt invoegen') b.textContent='Punt invoegen';
+    });
+  }
+
+  function start(){
+    // Oude Bollen-kaart uit Beheer opruimen (als het oude blok er nog staat)
+    var oud=document.getElementById('beheerBollen');
+    if(oud) oud.remove();
+    bouwBollenKnop();
+    spiegelLogin();
+    fixVliegBeheer();
+    // Bollen-stand toepassen zodra het model geladen is
+    var pogingen=0;
+    var timer=setInterval(function(){
+      if(pasBollenToe() || ++pogingen>20){ clearInterval(timer); }
+    },500);
+    // Na in-/uitloggen en bij openen van Vogelvlucht-beheer opnieuw
+    ['loginBtn','menuUitloggen','menuLogin','mVliegBeheer'].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el) el.addEventListener('click', function(){ setTimeout(function(){ spiegelLogin(); fixVliegBeheer(); tekenBollenKnop(); }, 400); });
+    });
+    var panel=document.getElementById('vliegBeheer');
+    if(panel && window.MutationObserver){
+      var mo=new MutationObserver(function(){ fixVliegBeheer(); });
+      mo.observe(panel, {childList:true, subtree:true});
+    }
+  }
+  if(document.readyState==='complete'){ setTimeout(start,100); }
+  else{ window.addEventListener('load', function(){ setTimeout(start,100); }); }
+})();
+</script>
+
 </body></html>
