@@ -41,7 +41,7 @@ const VLUCHT_PUNTEN=[[4,82,2,3],[3.8,68,2,3],[3.8,62,0,2],[3.8,49,0,2],[-2,40,0,
 const VLUCHT_KEY='vogelvlucht_route_v1';
 const ET1_VLOER=3.4,ET2_HOOGTE=16,BASIS_SNELHEID=6;
 function niveauY(n){const oog=(typeof OOG!=='undefined'?OOG:1.7);return n===0?oog:(n===1?ET1_VLOER+oog:ET2_HOOGTE);}
-function vluchtRoute(){try{const r=JSON.parse(localStorage.getItem(VLUCHT_KEY));if(r&&r.punten&&r.punten.length>1){if(r.punten[0].length===4)return{punten:r.punten.map(p=>p.slice())};if(r.punten[0].length===3){const pts=r.punten.map((p,i)=>{const niv=p[1]<2.5?0:(p[1]<7?1:2);const s=(r.snelheden&&r.snelheden[i]!==undefined)?r.snelheden[i]:6;const fac=s<=7?1:(s<=14?2:3);return[p[0],p[2],niv,fac];});return{punten:pts};}}}catch(e){}return{punten:VLUCHT_PUNTEN.map(p=>p.slice())};}
+function vluchtRoute(){try{const r=JSON.parse(localStorage.getItem(VLUCHT_KEY));if(r&&r.punten&&r.punten.length>1){if(r.punten[0].length>=4)return{punten:r.punten.map(p=>p.slice())};if(r.punten[0].length===3){const pts=r.punten.map((p,i)=>{const niv=p[1]<2.5?0:(p[1]<7?1:2);const s=(r.snelheden&&r.snelheden[i]!==undefined)?r.snelheden[i]:6;const fac=s<=7?1:(s<=14?2:3);return[p[0],p[2],niv,fac];});return{punten:pts};}}}catch(e){}return{punten:VLUCHT_PUNTEN.map(p=>p.slice())};}
 let vluchtActief=false,vluchtGepauzeerd=false,vluchtCurve=null,vluchtLengte=0,vluchtAfstand=0,vluchtCum=[],vluchtLaatst=performance.now(),vluchtYaw=0,vluchtPitch=0,vluchtFactoren=[],vluchtHoeken=[];
 let vogelTopView=false,vliegMarkAan=true,vliegMini=false,vliegMarkGroep=null,topBewaard=null;
 function vliegRonding(s){return Math.min(6,0.2+1.1*(s||1));}
@@ -63,8 +63,12 @@ vluchtLus();
 let vliegTikLaatst=0;
 function vliegTikKnop(el,fn){if(!el)return;el.addEventListener('pointerdown',e=>{e.preventDefault();const nu=Date.now();if(nu-vliegTikLaatst<600)return;vliegTikLaatst=nu;fn();});el.addEventListener('click',()=>{const nu=Date.now();if(nu-vliegTikLaatst<600)return;vliegTikLaatst=nu;fn();});}
 const mTour=document.getElementById('mTour');
-if(mTour&&!document.getElementById('mVlieg')){mTour.insertAdjacentHTML('afterend','<button id="mVlieg">🦅 Vogelvlucht</button>');vliegTikKnop(document.getElementById('mVlieg'),()=>{setMenuActief('mVlieg');sluitMenu();startVlucht();});}
-if(mTour&&!document.getElementById('mVliegBeheer')){const ref=document.getElementById('mVlieg')||mTour;ref.insertAdjacentHTML('afterend','<button id="mVliegBeheer">🦅 Vogelvlucht beheren</button>');vliegTikKnop(document.getElementById('mVliegBeheer'),()=>{setMenuActief('mVliegBeheer');sluitMenu();openVliegBeheer();});}
+// Oud vogelvlucht-blok in index.html kan dezelfde knoppen al hebben gemaakt,
+// met oude code die 5-getallen-punten niet leest en dan de standaardroute vliegt.
+// Daarom: bestaande knoppen eerst weghalen en opnieuw aanmaken met deze code.
+['mVlieg','mVliegBeheer'].forEach(id=>{const oud=document.getElementById(id);if(oud)oud.remove();});
+if(mTour){mTour.insertAdjacentHTML('afterend','<button id="mVlieg">🦅 Vogelvlucht</button>');vliegTikKnop(document.getElementById('mVlieg'),()=>{setMenuActief('mVlieg');sluitMenu();startVlucht();});}
+if(mTour){const ref=document.getElementById('mVlieg')||mTour;ref.insertAdjacentHTML('afterend','<button id="mVliegBeheer">🦅 Vogelvlucht beheren</button>');vliegTikKnop(document.getElementById('mVliegBeheer'),()=>{setMenuActief('mVliegBeheer');sluitMenu();openVliegBeheer();});}
 if(!document.getElementById('vliegStop')){document.body.insertAdjacentHTML('beforeend','<div id="vliegStop" style="position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:12;display:none;gap:6px"><button id="vliegStopBtn" class="warn">■ Stop vogelvlucht</button><button id="vliegVervolgBtn" style="display:none">▶ Vervolg vogelvlucht</button><button id="vliegBeeindigBtn" class="warn" style="display:none">✖ Beëindig vogelvlucht</button></div>');vliegTikKnop(document.getElementById('vliegStopBtn'),()=>pauzeerVlucht());vliegTikKnop(document.getElementById('vliegVervolgBtn'),()=>hervatVlucht());vliegTikKnop(document.getElementById('vliegBeeindigBtn'),()=>beeindigVlucht());}
 // Noodgreep: test wees uit dat een echte tik NOOIT bij de menuknoppen aankomt
 // (geen enkel event op de knop), terwijl elementFromPoint de knop wel als
