@@ -391,4 +391,37 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
 
 <script src="vogelvlucht.js" defer></script>
 
+<script>
+// BEHEER PAS ZICHTBAAR NA INLOGGEN
+// - Menu: "Rondleiding beheren" en "Vogelvlucht beheren" verborgen tot je bent ingelogd.
+// - Beheer-venster: zonder inloggen zie je alleen het inlogformulier.
+// - Vogelvlucht-beheer (o.a. oranje bol, vluchtpunten) is onbereikbaar tot je bent ingelogd.
+(function(){
+  function updateBeheerZichtbaarheid(){
+    var aan = !!localStorage.getItem('ommerschans_login');
+    var menuTour = document.getElementById('menuTour');
+    if(menuTour) menuTour.style.display = aan ? '' : 'none';
+    var mVliegBeheer = document.getElementById('mVliegBeheer');
+    if(mVliegBeheer) mVliegBeheer.style.display = aan ? '' : 'none';
+    var beheer = document.getElementById('beheer');
+    if(beheer){
+      beheer.querySelectorAll('.card').forEach(function(card){
+        if(!card.id || card.id.indexOf('beheer') !== 0) return;
+        if(card.id === 'beheerLogin') return;
+        card.style.display = aan ? '' : 'none';
+      });
+    }
+    var vliegBeheer = document.getElementById('vliegBeheer');
+    if(vliegBeheer && !aan) vliegBeheer.style.display = 'none';
+  }
+  function later(){ setTimeout(updateBeheerZichtbaarheid, 100); }
+  updateBeheerZichtbaarheid();
+  window.addEventListener('load', function(){ setTimeout(updateBeheerZichtbaarheid, 200); });
+  ['burger','menuLogin','menuTour','loginBtn','logoutBtn'].forEach(function(id){
+    var el = document.getElementById(id);
+    if(el) el.addEventListener('click', later);
+  });
+})();
+</script>
+
 </body></html>
