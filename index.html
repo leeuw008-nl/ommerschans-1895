@@ -370,6 +370,7 @@ if(typeof sluitMenu!=='undefined')window.sluitMenu=sluitMenu;
 if(typeof stopTour!=='undefined')window.stopTour=stopTour;
 if(typeof exitOverzicht!=='undefined')window.exitOverzicht=exitOverzicht;
 if(typeof zetInfoBollen!=='undefined')window.zetInfoBollen=zetInfoBollen;
+if(typeof ingelogd!=='undefined')Object.defineProperty(window,'ingelogd',{configurable:true,get:()=>ingelogd,set:v=>{ingelogd=v;}});
 if(typeof yaw!=='undefined')Object.defineProperty(window,'yaw',{configurable:true,get:()=>yaw,set:v=>{yaw=v;}});
 if(typeof pitch!=='undefined')Object.defineProperty(window,'pitch',{configurable:true,get:()=>pitch,set:v=>{pitch=v;}});
 if(typeof vlieg!=='undefined')Object.defineProperty(window,'vlieg',{configurable:true,get:()=>vlieg,set:v=>{vlieg=v;}});
@@ -382,9 +383,6 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
 </script>
 <script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});
-
-
-
 })();
 
 </script>
@@ -392,35 +390,114 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
 <script src="vogelvlucht.js" defer></script>
 
 <script>
-// BEHEER PAS ZICHTBAAR NA INLOGGEN
-// - Menu: "Rondleiding beheren" en "Vogelvlucht beheren" verborgen tot je bent ingelogd.
-// - Beheer-venster: zonder inloggen zie je alleen het inlogformulier.
-// - Vogelvlucht-beheer (o.a. oranje bol, vluchtpunten) is onbereikbaar tot je bent ingelogd.
+// BEHEER: echte login met registratie (vervangt het oude inloggen)
+// - Zonder inloggen: alleen bezoekersmenu + Inloggen. Niets te wijzigen.
+// - Eerste keer: registreer de beheerder. Daarna kan niemand anders meer registreren.
+// - Daarna: alleen met dat wachtwoord kom je erin. Willekeurige logins werken niet.
+// - Ingelogd: beheerfuncties onderaan in het menu, gescheiden door een lijn, in rood.
 (function(){
-  function updateBeheerZichtbaarheid(){
-    var aan = !!localStorage.getItem('ommerschans_login');
-    var menuTour = document.getElementById('menuTour');
-    if(menuTour) menuTour.style.display = aan ? '' : 'none';
-    var mVliegBeheer = document.getElementById('mVliegBeheer');
-    if(mVliegBeheer) mVliegBeheer.style.display = aan ? '' : 'none';
-    var beheer = document.getElementById('beheer');
+  var ADMIN_KEY='ommerschans_admin';
+  var SESSIE_KEY='ommerschans_beheer_sessie';
+  var style=document.createElement('style');
+  style.textContent='#menu .beheerKnop{background:#9a3b2e;border-color:#9a3b2e;color:#fff}#menu .beheerLabel{font-size:12px;font-weight:700;color:#9a3b2e;padding:10px 4px 2px;text-transform:uppercase;letter-spacing:1px}';
+  document.head.appendChild(style);
+  function admin(){try{return JSON.parse(localStorage.getItem(ADMIN_KEY)||'null');}catch(e){return null;}}
+  function sessie(){return localStorage.getItem(SESSIE_KEY)||'';}
+  function isIngelogd(){var a=admin();return !!(a&&sessie()&&sessie()===a.user);}
+  async function hash(pw){var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pw));return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');}
+  function zetIngelogd(user){
+    if(user){localStorage.setItem(SESSIE_KEY,user);}else{localStorage.removeItem(SESSIE_KEY);}
+    try{window.ingelogd=user||'';}catch(e){}
+    tekenAlles();
+  }
+  function bouwMenu(){
+    var menu=document.getElementById('menu');if(!menu)return;
+    var sluit=document.getElementById('menuSluit');
+    var sep=document.getElementById('beheerSep');
+    if(!sep){sep=document.createElement('hr');sep.id='beheerSep';menu.insertBefore(sep,sluit);}
+    var label=document.getElementById('beheerLabel');
+    if(!label){label=document.createElement('div');label.id='beheerLabel';label.className='beheerLabel';label.textContent='Beheer';menu.insertBefore(label,sluit);}
+    ['menuTour','mVliegBeheer'].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el){el.classList.add('beheerKnop');menu.insertBefore(el,sluit);}
+    });
+    var uit=document.getElementById('menuUitloggen');
+    if(!uit){
+      uit=document.createElement('button');uit.id='menuUitloggen';uit.className='beheerKnop';uit.textContent='⎋ Uitloggen';
+      uit.onclick=function(){zetIngelogd('');};
+      menu.insertBefore(uit,sluit);
+    }
+  }
+  function tekenMenu(){
+    var aan=isIngelogd();
+    var login=document.getElementById('menuLogin');
+    if(login)login.style.display=aan?'none':'';
+    ['beheerSep','beheerLabel','menuTour','mVliegBeheer','menuUitloggen'].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el)el.style.display=aan?'':'none';
+    });
+    var label=document.getElementById('beheerLabel');
+    if(label&&aan)label.textContent='Beheer · '+sessie();
+    var ls=document.getElementById('loginState');
+    if(ls)ls.textContent=aan?('Ingelogd: '+sessie()):'';
+  }
+  function tekenBeheerKaarten(){
+    var aan=isIngelogd();
+    var beheer=document.getElementById('beheer');
     if(beheer){
       beheer.querySelectorAll('.card').forEach(function(card){
-        if(!card.id || card.id.indexOf('beheer') !== 0) return;
-        if(card.id === 'beheerLogin') return;
-        card.style.display = aan ? '' : 'none';
+        if(!card.id||card.id.indexOf('beheer')!==0)return;
+        if(card.id==='beheerLogin')return;
+        card.style.display=aan?'':'none';
       });
     }
-    var vliegBeheer = document.getElementById('vliegBeheer');
-    if(vliegBeheer && !aan) vliegBeheer.style.display = 'none';
+    var vb=document.getElementById('vliegBeheer');
+    if(vb&&!aan)vb.style.display='none';
   }
-  function later(){ setTimeout(updateBeheerZichtbaarheid, 100); }
-  updateBeheerZichtbaarheid();
-  window.addEventListener('load', function(){ setTimeout(updateBeheerZichtbaarheid, 200); });
-  ['burger','menuLogin','menuTour','loginBtn','logoutBtn'].forEach(function(id){
-    var el = document.getElementById(id);
-    if(el) el.addEventListener('click', later);
-  });
+  function tekenLoginKaart(){
+    var kaart=document.getElementById('beheerLogin');if(!kaart)return;
+    var a=admin();
+    if(isIngelogd()){
+      kaart.innerHTML='<h2>🔑 Beheer</h2><p style="font-size:13px">Ingelogd als <b>'+sessie()+'</b>.</p><button id="loginBtn">Uitloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div>';
+      document.getElementById('loginBtn').onclick=function(){zetIngelogd('');};
+      return;
+    }
+    if(!a){
+      kaart.innerHTML='<h2>🔑 Beheerder registreren</h2><p style="font-size:13px;color:#555">Nog geen beheerder. Registreer nu — daarna kan niemand anders meer registreren.</p><label>Gebruikersnaam<input id="loginUser" placeholder="gebruikersnaam"></label><label>Wachtwoord<input id="loginPass" type="password" placeholder="wachtwoord (min. 6 tekens)"></label><label>Herhaal wachtwoord<input id="loginPass2" type="password" placeholder="nogmaals"></label><button id="loginBtn" style="margin-top:8px">Registreren</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div>';
+      document.getElementById('loginBtn').onclick=async function(){
+        var u=document.getElementById('loginUser').value.trim();
+        var p1=document.getElementById('loginPass').value;
+        var p2=document.getElementById('loginPass2').value;
+        var msg=document.getElementById('loginMsg');
+        if(!u){msg.textContent='Vul een gebruikersnaam in.';return;}
+        if(p1.length<6){msg.textContent='Wachtwoord moet minstens 6 tekens hebben.';return;}
+        if(p1!==p2){msg.textContent='De wachtwoorden zijn niet gelijk.';return;}
+        if(admin()){msg.textContent='Er is al een beheerder. Log in.';tekenLoginKaart();return;}
+        localStorage.setItem(ADMIN_KEY,JSON.stringify({user:u,hash:await hash(p1)}));
+        zetIngelogd(u);
+      };
+      return;
+    }
+    kaart.innerHTML='<h2>🔑 Inloggen</h2><label>Gebruikersnaam<input id="loginUser" placeholder="gebruikersnaam"></label><label>Wachtwoord<input id="loginPass" type="password" placeholder="wachtwoord"></label><button id="loginBtn" style="margin-top:8px">Inloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div>';
+    document.getElementById('loginBtn').onclick=async function(){
+      var u=document.getElementById('loginUser').value.trim();
+      var p=document.getElementById('loginPass').value;
+      var msg=document.getElementById('loginMsg');
+      var a2=admin();
+      if(!a2||u!==a2.user||(await hash(p))!==a2.hash){msg.textContent='Verkeerde gebruikersnaam of wachtwoord.';return;}
+      zetIngelogd(u);
+    };
+  }
+  function tekenAlles(){bouwMenu();tekenMenu();tekenLoginKaart();tekenBeheerKaarten();}
+  function start(){
+    localStorage.removeItem('ommerschans_login');
+    try{window.ingelogd=isIngelogd()?sessie():'';}catch(e){}
+    tekenAlles();
+    var ml=document.getElementById('menuLogin');
+    if(ml)ml.addEventListener('click',function(){setTimeout(tekenAlles,150);});
+  }
+  if(document.readyState==='complete'){setTimeout(start,100);}
+  else{window.addEventListener('load',function(){setTimeout(start,100);});}
 })();
 </script>
 
