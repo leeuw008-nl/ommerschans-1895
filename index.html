@@ -501,4 +501,91 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
 })();
 </script>
 
+<script>
+// ORANJE BOLLEN aan/uit — de oranje verhalenbollen in het model
+// (Dit is NIET de Bollen-knop uit de Vogelvlucht-beheer: die schakelt de
+// puntbollen van de vliegroute. Deze knop schakelt de oranje info-bollen.)
+(function(){
+  var KEY='ommerschans_bollen';
+  function beheerIngelogd(){
+    try{
+      var a=JSON.parse(localStorage.getItem('ommerschans_admin')||'null');
+      var s=localStorage.getItem('ommerschans_beheer_sessie')||'';
+      return !!(a&&s&&s===a.user);
+    }catch(e){return false;}
+  }
+  function bollenAan(){ return localStorage.getItem(KEY)!=='uit'; }
+  function vindBollen(){
+    if(window.hsGroup) return window.hsGroup;
+    if(!window.scene) return null;
+    var gevonden=null;
+    window.scene.traverse(function(o){
+      if(gevonden) return;
+      if(o.isGroup && o.children && o.children.some(function(c){return c.userData && c.userData.hot!==undefined;})) gevonden=o;
+    });
+    return gevonden;
+  }
+  function pasToe(){
+    var g=vindBollen();
+    if(!g) return false;
+    var aan=bollenAan();
+    g.visible=aan;
+    g.traverse(function(o){
+      if(!o.isMesh) return;
+      if(!aan){
+        if(!o.userData._raycast) o.userData._raycast=o.raycast;
+        o.raycast=function(){};
+      }else if(o.userData._raycast){
+        o.raycast=o.userData._raycast;
+        delete o.userData._raycast;
+      }
+    });
+    return true;
+  }
+  function tekenKnop(){
+    var knop=document.getElementById('bollenKnop');
+    var msg=document.getElementById('bollenMsg');
+    if(knop) knop.textContent = bollenAan() ? '🟠 Oranje bollen: aan' : '⚪ Oranje bollen: uit';
+    if(msg) msg.textContent = bollenAan() ? 'De oranje bollen zijn zichtbaar.' : 'De oranje bollen zijn verborgen (ook niet meer aanklikbaar).';
+  }
+  function tekenKaart(){
+    var kaart=document.getElementById('beheerBollen');
+    if(kaart) kaart.style.display = beheerIngelogd() ? '' : 'none';
+  }
+  function start(){
+    var beheer=document.getElementById('beheer');
+    if(!beheer) return;
+    var kaart=document.getElementById('beheerBollen');
+    if(!kaart){
+      kaart=document.createElement('div');
+      kaart.id='beheerBollen';
+      kaart.className='card';
+      kaart.innerHTML='<h2>🟠 Oranje bollen</h2><p style="font-size:13px;color:#555">De oranje bollen met de verhalen in het model.</p><button id="bollenKnop"></button><div id="bollenMsg" style="font-size:13px;margin-top:6px"></div>';
+      var loginKaart=document.getElementById('beheerLogin');
+      if(loginKaart && loginKaart.nextSibling) beheer.insertBefore(kaart, loginKaart.nextSibling);
+      else beheer.appendChild(kaart);
+      document.getElementById('bollenKnop').onclick=function(){
+        localStorage.setItem(KEY, bollenAan() ? 'uit' : 'aan');
+        pasToe();
+        tekenKnop();
+      };
+    }
+    tekenKnop();
+    tekenKaart();
+    // Het model laadt iets later dan deze knop; blijf het even proberen
+    // tot de bollen gevonden zijn, dan wordt de opgeslagen stand toegepast.
+    var pogingen=0;
+    var timer=setInterval(function(){
+      if(pasToe() || ++pogingen>20){ clearInterval(timer); }
+    },500);
+    ['loginBtn','menuUitloggen','menuLogin'].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el) el.addEventListener('click', function(){ setTimeout(function(){ tekenKaart(); tekenKnop(); }, 200); });
+    });
+  }
+  if(document.readyState==='complete'){ setTimeout(start,100); }
+  else{ window.addEventListener('load', function(){ setTimeout(start,100); }); }
+})();
+</script>
+
 </body></html>
