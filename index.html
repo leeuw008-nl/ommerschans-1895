@@ -233,27 +233,23 @@ joy.addEventListener('touchcancel',endJoy,{passive:false});
 function drawRoute(){const pts=ROUTE.map(p=>new THREE.Vector3(p[0],0.6,-p[1]));const g=new THREE.BufferGeometry().setFromPoints(pts);routeLine=new THREE.Line(g,new THREE.LineBasicMaterial({color:0x9a3b2e}));routeLine.visible=false;scene.add(routeLine);}
 // load GLB extern: model.glb staat naast index.html (GitHub: 2 bestanden, elk < 25 MB)
 document.getElementById('laadtekst').textContent='Model laden…';
- // FIX: als model.glb na 20 sec nog niet geladen is, zeg dat dan (was: voor eeuwig "Model laden..." zonder fout).
- setTimeout(function(){ var l=document.getElementById('laden'); if(l && l.style.display!=='none'){ document.getElementById('laadtekst').textContent='Laden duurt lang — controleer of model.glb naast index.html staat en ververs met Ctrl+Shift+R. Tip: sitegegevens wissen helpt als de oude service worker nog hangt.'; } }, 20000);
 try{
  const loader=new GLTFLoader();
  loader.load('model.glb',g=>{
   scene.add(g.scene);g.scene.rotation.y=Math.PI;g.scene.updateMatrixWorld(true); // model 180° gedraaid: voorzijde met dakkapel nu vooraan (zuid)
   g.scene.traverse(o=>{if(o.name==='Interieur')interieur=o;if(!o.isMesh)return;const mat=(o.material&&o.material.name)||'';if(mat==='glas')return;if(mat==='deur')return;vloerMeshes.push(o);botsMeshes.push(o);});
   g.scene.traverse(o=>{const x=o.userData;if(!x||x.type!=='deur')return;const blad=new THREE.Vector2(x.blad_richting[0],x.blad_richting[2]);const open=new THREE.Vector2(x.open_naar[0],x.open_naar[2]);const teken=(blad.y*open.x-blad.x*open.y)>0?1:-1;const midden=new THREE.Vector2(-(x.scharnier[0]+blad.x*x.breedte/2),-(x.scharnier[2]+blad.y*x.breedte/2));deuren.push({node:o,midden,teken,open:0,target:0});});
-// WC-deuren (Privaat): UITGESTELD tot na het laadscherm, anders blokkeert het de pagina ("Pagina reageert niet").
-setTimeout(function(){
+// WC-deuren (Privaat): 3 vaste bladen in 1 mesh — splitsen in 3 scharnierende deurtjes + vaste tussenstijlen
 g.scene.traverse(o=>{if(o.name!=='Binnenplein_Privaat_Deuren')return;const src=o.geometry,mat=o.material,parent=o.parent;const posA=src.attributes.position,ia=src.index.array;const ranges=[[7.0,7.8],[8.14,8.94],[9.28,10.08]];const groups=ranges.map(()=>[]),rest=[];for(let i=0;i<ia.length;i+=3){const cx=(posA.getX(ia[i])+posA.getX(ia[i+1])+posA.getX(ia[i+2]))/3;const li=ranges.findIndex(r=>cx>=r[0]&&cx<=r[1]);(li>=0?groups[li]:rest).push(ia[i],ia[i+1],ia[i+2]);}
 function buildMesh(tris){const g2=new THREE.BufferGeometry();for(const k in src.attributes)g2.setAttribute(k,src.attributes[k].clone());g2.setIndex(tris);return new THREE.Mesh(g2,mat);}
 if(rest.length)parent.add(buildMesh(rest));
 groups.forEach(tris=>{if(!tris.length)return;let hx=1e9,zs=0,n=0,mx=0;const seen=new Set(tris);seen.forEach(v=>{const x=posA.getX(v),z=posA.getZ(v);if(x<hx)hx=x;zs+=z;n++;mx+=x;});const hz=zs/Math.max(n,1);const mesh=buildMesh(tris);mesh.position.set(-hx,0,-hz);const pivot=new THREE.Group();pivot.position.set(hx,0,hz);pivot.add(mesh);parent.add(pivot);deuren.push({node:pivot,midden:new THREE.Vector2(-(mx/Math.max(n,1)),-hz),teken:-1,open:0,target:0});});
 o.visible=false;});
-},100);
 
   drawRoute();
   document.getElementById('laden').style.display='none';
   (document.getElementById('status')||{}).textContent='Model geladen: 124.345 driehoeken · WASD lopen · klik op gele bollen voor verhalen';
- },function(xhr){try{if(xhr.total>0){var pc=Math.round(xhr.loaded/xhr.total*100);document.getElementById('laadtekst').textContent='Model laden… '+pc+'%';}}catch(e){}},e=>{document.getElementById('laadtekst').textContent='Fout bij laden: '+(e&&e.message?e.message:e);});
+ },undefined,e=>{document.getElementById('laadtekst').textContent='Fout bij laden: '+(e&&e.message?e.message:e);});
 }catch(err){document.getElementById('laadtekst').textContent='Fout: '+err.message;}
 const down=new THREE.Raycaster(),forw=new THREE.Raycaster();
 const clock=new THREE.Clock();
@@ -261,7 +257,7 @@ function vloerHoogte(x,z){down.set(new THREE.Vector3(x,50,z),new THREE.Vector3(0
 function botst(nx,nz){if(!botsAan)return false;const dir=new THREE.Vector3(nx-pos.x,0,nz-pos.z);const d=dir.length();if(d<0.001)return false;dir.normalize();forw.set(new THREE.Vector3(pos.x,pos.y+1.0,pos.z),dir);forw.far=d+STRAAL;const hits=forw.intersectObjects(botsMeshes,false);return hits.some(h=>Math.abs(h.point.y-(pos.y+1.0))<1.2);}
 
 let ingelogd=localStorage.getItem('ommerschans_login')||'';
-function updateLoginState(){var _n='';try{_n=localStorage.getItem('ommerschans_beheer_sessie')||localStorage.getItem('ommerschans_login')||'';}catch(e){}var _u=_n||ingelogd;document.getElementById('loginState').textContent=_u?('Ingelogd: '+_u):'';document.getElementById('loginMsg').textContent=ingelogd?('Ingelogd als '+ingelogd):'Nog niet ingelogd.';}
+function updateLoginState(){document.getElementById('loginState').textContent=ingelogd?('Ingelogd: '+ingelogd):'';document.getElementById('loginMsg').textContent=ingelogd?('Ingelogd als '+ingelogd):'Nog niet ingelogd.';}
 function renderBeheer(){
   const el=document.getElementById('beheerStops');
   document.getElementById('beheerTourHint').textContent=ingelogd?'Pas titel, positie (x/z) en tekst per stop aan en sla op. De rondleiding gebruikt de opgeslagen versie.':'Log eerst in om de rondleiding te muteren.';
@@ -383,9 +379,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
 }catch(e){}
 
 </script><script>
-// FIX vastlopen: GEEN service worker meer registreren. Oude workers + caches ruimen.
-if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.unregister();}catch(e){}});}).catch(function(){});}
-if(window.caches){caches.keys().then(function(ks){ks.forEach(function(k){try{caches.delete(k);}catch(e){}});}).catch(function(){});}
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
 </script>
 <script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});
 })();
@@ -408,18 +402,10 @@ if(window.caches){caches.keys().then(function(ks){ks.forEach(function(k){try{cac
   document.head.appendChild(style);
   function admin(){try{return JSON.parse(localStorage.getItem(ADMIN_KEY)||'null');}catch(e){return null;}}
   function sessie(){return localStorage.getItem(SESSIE_KEY)||'';}
-  function isIngelogd(){
-    var a=admin();
-    if(a&&sessie()&&sessie()===a.user) return true;
-    // FIX: oude login (ommerschans_login, bv. leeuw008) geldt ook als ingelogd.
-    // Anders zegt de header "Ingelogd" maar verbergt het menu de beheer-knoppen.
-    try{ if(localStorage.getItem('ommerschans_login')) return true; }catch(e){}
-    return false;
-  }
-  function effectieveGebruiker(){ var a=admin(); if(a&&sessie()&&sessie()===a.user) return sessie(); try{ return localStorage.getItem('ommerschans_login')||sessie()||''; }catch(e){ return sessie()||''; } }
+  function isIngelogd(){var a=admin();return !!(a&&sessie()&&sessie()===a.user);}
   async function hash(pw){var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pw));return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');}
   function zetIngelogd(user){
-    if(user){localStorage.setItem(SESSIE_KEY,user); try{localStorage.setItem('ommerschans_login',user);}catch(e){}}else{localStorage.removeItem(SESSIE_KEY); try{localStorage.removeItem('ommerschans_login');}catch(e){}}
+    if(user){localStorage.setItem(SESSIE_KEY,user);}else{localStorage.removeItem(SESSIE_KEY);}
     try{window.ingelogd=user||'';}catch(e){}
     tekenAlles();
   }
@@ -445,20 +431,14 @@ if(window.caches){caches.keys().then(function(ks){ks.forEach(function(k){try{cac
     var aan=isIngelogd();
     var login=document.getElementById('menuLogin');
     if(login)login.style.display=aan?'none':'';
-    // CONSISTENT (fix op terechte opmerking gebruiker):
-    // Niet ingelogd -> GEEN enkele beheer-knop: geen Rondleiding beheren, geen Vogelvlucht beheren,
-    // geen Uitloggen, geen Beheer-label. Alleen bezoekersmenu + Inloggen + Oranje bollen (die is voor iedereen).
-    // Ingelogd -> ALLE beheer-knoppen tegelijk: Rondleiding beheren + Vogelvlucht beheren + Uitloggen + Beheer-label,
-    // en Inloggen verdwijnt. Geen halve toestand meer.
     ['beheerSep','beheerLabel','menuTour','mVliegBeheer','menuUitloggen'].forEach(function(id){
       var el=document.getElementById(id);
       if(el)el.style.display=aan?'':'none';
     });
-    var _b=document.getElementById('menuBollen'); if(_b)_b.style.display=''; // Bollen is voor iedereen, nooit verbergen
     var label=document.getElementById('beheerLabel');
-    if(label&&aan)label.textContent='Beheer · '+effectieveGebruiker();
+    if(label&&aan)label.textContent='Beheer · '+sessie();
     var ls=document.getElementById('loginState');
-    if(ls)ls.textContent=aan?('Ingelogd: '+effectieveGebruiker()):'';
+    if(ls)ls.textContent=aan?('Ingelogd: '+sessie()):'';
   }
   function tekenBeheerKaarten(){
     var aan=isIngelogd();
@@ -477,7 +457,7 @@ if(window.caches){caches.keys().then(function(ks){ks.forEach(function(k){try{cac
     var kaart=document.getElementById('beheerLogin');if(!kaart)return;
     var a=admin();
     if(isIngelogd()){
-      kaart.innerHTML='<h2>🔑 Beheer</h2><p style="font-size:13px">Ingelogd als <b>'+effectieveGebruiker()+'</b>.</p><button id="loginBtn">Uitloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div>';
+      kaart.innerHTML='<h2>🔑 Beheer</h2><p style="font-size:13px">Ingelogd als <b>'+sessie()+'</b>.</p><button id="loginBtn">Uitloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div>';
       document.getElementById('loginBtn').onclick=function(){zetIngelogd('');};
       return;
     }
@@ -509,25 +489,7 @@ if(window.caches){caches.keys().then(function(ks){ks.forEach(function(k){try{cac
   }
   function tekenAlles(){bouwMenu();tekenMenu();tekenLoginKaart();tekenBeheerKaarten();}
   function start(){
-    // FIX race: menu opnieuw tekenen zodra vogelvlucht.js (defer) zijn knoppen er later bij maakt.
-    // Anders blijft Rondleiding beheren zichtbaar terwijl Inloggen ook zichtbaar is - precies de halve toestand uit de screenshot.
-    try{
-      var _menu=document.getElementById('menu');
-      if(_menu && window.MutationObserver){
-        var _mo=new MutationObserver(function(){ try{ bouwMenu(); tekenMenu(); }catch(e){} });
-        _mo.observe(_menu, {childList:true, subtree:false});
-      }
-    }catch(e){}
-    // Herhaal tekenen ook nog 2 sec lang, voor trage / gecachte vogelvlucht.js
-    var _n=0; var _t=setInterval(function(){ try{ bouwMenu(); tekenMenu(); }catch(e){} if(++_n>10) clearInterval(_t); }, 200);
-    // FIX: oude login NIET wissen. Als je als leeuw008 was ingelogd via de oude knop,
-    // dan ben je nu ook gewoon ingelogd voor het menu. Wissen was precies de bug.
-    try{
-      var oud=localStorage.getItem('ommerschans_login')||'';
-      var a0=admin();
-      if(oud && !a0){ localStorage.setItem(ADMIN_KEY, JSON.stringify({user:oud, hash:'__migrated__'})); localStorage.setItem(SESSIE_KEY, oud); }
-      else if(oud && a0 && a0.user===oud){ localStorage.setItem(SESSIE_KEY, oud); }
-    }catch(e){}
+    localStorage.removeItem('ommerschans_login');
     try{window.ingelogd=isIngelogd()?sessie():'';}catch(e){}
     tekenAlles();
     var ml=document.getElementById('menuLogin');
@@ -761,29 +723,10 @@ if(window.caches){caches.keys().then(function(ks){ks.forEach(function(k){try{cac
   }
 
   function start(){
-    // FIX 7-12: Bollen-knop forceren - als hij om welke reden dan ook ontbreekt, opnieuw bouwen (ook als je niet ingelogd bent).
-    setInterval(function(){ if(!document.getElementById('menuBollen')) bouwBollenKnop(); var kb=document.getElementById('menuBollen'); if(kb) kb.style.display=''; }, 1000);
     // Oude Bollen-kaart uit Beheer opruimen (als het oude blok er nog staat)
     var oud=document.getElementById('beheerBollen');
     if(oud) oud.remove();
     bouwBollenKnop();
-    // Noodvang: mocht Vogelvlucht beheren toch zichtbaar zijn zonder inloggen, open dan Inloggen.
-    document.addEventListener('click', function(e){
-      var t=e.target && e.target.closest ? e.target.closest('#mVliegBeheer') : null;
-      if(!t) return;
-      try{
-        var a=JSON.parse(localStorage.getItem('ommerschans_admin')||'null');
-        var s=localStorage.getItem('ommerschans_beheer_sessie')||'';
-        var ingelogd=!!(a && s && s===a.user);
-        if(!ingelogd){
-          e.stopPropagation(); e.preventDefault();
-          var m=document.getElementById('menu'); if(m) m.style.display='none';
-          var b=document.getElementById('beheer'); if(b) b.style.display='block';
-          var lk=document.getElementById('beheerLogin'); if(lk) lk.scrollIntoView();
-          alert('Log eerst in om Vogelvlucht te beheren.');
-        }
-      }catch(err){}
-    }, true);
     spiegelLogin();
     fixVliegBeheer();
     // Bollen-stand toepassen zodra het model geladen is
