@@ -1,5 +1,12 @@
-// GEEN service worker meer. Deze file ruimt alleen nog oude workers/caches op en meldt zich dan af.
-// Zo komt een telefoon die nog op de oude hangende worker (v1-v5) zit, daar vanaf zonder handmatig wissen.
-self.addEventListener('install',e=>{e.waitUntil((async()=>{try{const ks=await caches.keys();for(const k of ks){await caches.delete(k);}}catch(err){}try{await self.registration.unregister();}catch(err){}await self.skipWaiting();})());});
-self.addEventListener('activate',e=>{e.waitUntil((async()=>{try{const ks=await caches.keys();for(const k of ks){await caches.delete(k);}}catch(err){}try{await self.registration.unregister();}catch(err){}await self.clients.claim();})());});
-self.addEventListener('fetch',e=>{/* niets cachen, gewoon doorlaten naar netwerk */});
+const CACHE='ommerschans-1895-v4';
+const CORE=['./index.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-180.png','./vogelvlucht.js','./model.glb'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()));});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
+self.addEventListener('fetch',e=>{
+  if(e.request.method!=='GET')return;
+  e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(hit=>hit||fetch(e.request).then(res=>{
+    const copy=res.clone();
+    caches.open(CACHE).then(c=>c.put(e.request,copy));
+    return res;
+  }).catch(()=>caches.match('./index.html'))));
+});
