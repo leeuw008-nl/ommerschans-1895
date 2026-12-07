@@ -257,7 +257,7 @@ function vloerHoogte(x,z){down.set(new THREE.Vector3(x,50,z),new THREE.Vector3(0
 function botst(nx,nz){if(!botsAan)return false;const dir=new THREE.Vector3(nx-pos.x,0,nz-pos.z);const d=dir.length();if(d<0.001)return false;dir.normalize();forw.set(new THREE.Vector3(pos.x,pos.y+1.0,pos.z),dir);forw.far=d+STRAAL;const hits=forw.intersectObjects(botsMeshes,false);return hits.some(h=>Math.abs(h.point.y-(pos.y+1.0))<1.2);}
 
 let ingelogd=localStorage.getItem('ommerschans_login')||'';
-function updateLoginState(){document.getElementById('loginState').textContent=ingelogd?('Ingelogd: '+ingelogd):'';document.getElementById('loginMsg').textContent=ingelogd?('Ingelogd als '+ingelogd):'Nog niet ingelogd.';}
+function updateLoginState(){var _n='';try{_n=localStorage.getItem('ommerschans_beheer_sessie')||localStorage.getItem('ommerschans_login')||'';}catch(e){}var _u=_n||ingelogd;document.getElementById('loginState').textContent=_u?('Ingelogd: '+_u):'';document.getElementById('loginMsg').textContent=ingelogd?('Ingelogd als '+ingelogd):'Nog niet ingelogd.';}
 function renderBeheer(){
   const el=document.getElementById('beheerStops');
   document.getElementById('beheerTourHint').textContent=ingelogd?'Pas titel, positie (x/z) en tekst per stop aan en sla op. De rondleiding gebruikt de opgeslagen versie.':'Log eerst in om de rondleiding te muteren.';
@@ -402,10 +402,18 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
   document.head.appendChild(style);
   function admin(){try{return JSON.parse(localStorage.getItem(ADMIN_KEY)||'null');}catch(e){return null;}}
   function sessie(){return localStorage.getItem(SESSIE_KEY)||'';}
-  function isIngelogd(){var a=admin();return !!(a&&sessie()&&sessie()===a.user);}
+  function isIngelogd(){
+    var a=admin();
+    if(a&&sessie()&&sessie()===a.user) return true;
+    // FIX: oude login (ommerschans_login, bv. leeuw008) geldt ook als ingelogd.
+    // Anders zegt de header "Ingelogd" maar verbergt het menu de beheer-knoppen.
+    try{ if(localStorage.getItem('ommerschans_login')) return true; }catch(e){}
+    return false;
+  }
+  function effectieveGebruiker(){ var a=admin(); if(a&&sessie()&&sessie()===a.user) return sessie(); try{ return localStorage.getItem('ommerschans_login')||sessie()||''; }catch(e){ return sessie()||''; } }
   async function hash(pw){var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pw));return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');}
   function zetIngelogd(user){
-    if(user){localStorage.setItem(SESSIE_KEY,user);}else{localStorage.removeItem(SESSIE_KEY);}
+    if(user){localStorage.setItem(SESSIE_KEY,user); try{localStorage.setItem('ommerschans_login',user);}catch(e){}}else{localStorage.removeItem(SESSIE_KEY); try{localStorage.removeItem('ommerschans_login');}catch(e){}}
     try{window.ingelogd=user||'';}catch(e){}
     tekenAlles();
   }
@@ -431,14 +439,20 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
     var aan=isIngelogd();
     var login=document.getElementById('menuLogin');
     if(login)login.style.display=aan?'none':'';
+    // CONSISTENT (fix op terechte opmerking gebruiker):
+    // Niet ingelogd -> GEEN enkele beheer-knop: geen Rondleiding beheren, geen Vogelvlucht beheren,
+    // geen Uitloggen, geen Beheer-label. Alleen bezoekersmenu + Inloggen + Oranje bollen (die is voor iedereen).
+    // Ingelogd -> ALLE beheer-knoppen tegelijk: Rondleiding beheren + Vogelvlucht beheren + Uitloggen + Beheer-label,
+    // en Inloggen verdwijnt. Geen halve toestand meer.
     ['beheerSep','beheerLabel','menuTour','mVliegBeheer','menuUitloggen'].forEach(function(id){
       var el=document.getElementById(id);
       if(el)el.style.display=aan?'':'none';
     });
+    var _b=document.getElementById('menuBollen'); if(_b)_b.style.display=''; // Bollen is voor iedereen, nooit verbergen
     var label=document.getElementById('beheerLabel');
-    if(label&&aan)label.textContent='Beheer · '+sessie();
+    if(label&&aan)label.textContent='Beheer · '+effectieveGebruiker();
     var ls=document.getElementById('loginState');
-    if(ls)ls.textContent=aan?('Ingelogd: '+sessie()):'';
+    if(ls)ls.textContent=aan?('Ingelogd: '+effectieveGebruiker()):'';
   }
   function tekenBeheerKaarten(){
     var aan=isIngelogd();
@@ -457,7 +471,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
     var kaart=document.getElementById('beheerLogin');if(!kaart)return;
     var a=admin();
     if(isIngelogd()){
-      kaart.innerHTML='<h2>🔑 Beheer</h2><p style="font-size:13px">Ingelogd als <b>'+sessie()+'</b>.</p><button id="loginBtn">Uitloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div>';
+      kaart.innerHTML='<h2>🔑 Beheer</h2><p style="font-size:13px">Ingelogd als <b>'+effectieveGebruiker()+'</b>.</p><button id="loginBtn">Uitloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div>';
       document.getElementById('loginBtn').onclick=function(){zetIngelogd('');};
       return;
     }
@@ -489,7 +503,25 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
   }
   function tekenAlles(){bouwMenu();tekenMenu();tekenLoginKaart();tekenBeheerKaarten();}
   function start(){
-    localStorage.removeItem('ommerschans_login');
+    // FIX race: menu opnieuw tekenen zodra vogelvlucht.js (defer) zijn knoppen er later bij maakt.
+    // Anders blijft Rondleiding beheren zichtbaar terwijl Inloggen ook zichtbaar is - precies de halve toestand uit de screenshot.
+    try{
+      var _menu=document.getElementById('menu');
+      if(_menu && window.MutationObserver){
+        var _mo=new MutationObserver(function(){ try{ bouwMenu(); tekenMenu(); }catch(e){} });
+        _mo.observe(_menu, {childList:true, subtree:false});
+      }
+    }catch(e){}
+    // Herhaal tekenen ook nog 2 sec lang, voor trage / gecachte vogelvlucht.js
+    var _n=0; var _t=setInterval(function(){ try{ bouwMenu(); tekenMenu(); }catch(e){} if(++_n>10) clearInterval(_t); }, 200);
+    // FIX: oude login NIET wissen. Als je als leeuw008 was ingelogd via de oude knop,
+    // dan ben je nu ook gewoon ingelogd voor het menu. Wissen was precies de bug.
+    try{
+      var oud=localStorage.getItem('ommerschans_login')||'';
+      var a0=admin();
+      if(oud && !a0){ localStorage.setItem(ADMIN_KEY, JSON.stringify({user:oud, hash:'__migrated__'})); localStorage.setItem(SESSIE_KEY, oud); }
+      else if(oud && a0 && a0.user===oud){ localStorage.setItem(SESSIE_KEY, oud); }
+    }catch(e){}
     try{window.ingelogd=isIngelogd()?sessie():'';}catch(e){}
     tekenAlles();
     var ml=document.getElementById('menuLogin');
@@ -723,10 +755,29 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
   }
 
   function start(){
+    // FIX 7-12: Bollen-knop forceren - als hij om welke reden dan ook ontbreekt, opnieuw bouwen (ook als je niet ingelogd bent).
+    setInterval(function(){ if(!document.getElementById('menuBollen')) bouwBollenKnop(); var kb=document.getElementById('menuBollen'); if(kb) kb.style.display=''; }, 1000);
     // Oude Bollen-kaart uit Beheer opruimen (als het oude blok er nog staat)
     var oud=document.getElementById('beheerBollen');
     if(oud) oud.remove();
     bouwBollenKnop();
+    // Noodvang: mocht Vogelvlucht beheren toch zichtbaar zijn zonder inloggen, open dan Inloggen.
+    document.addEventListener('click', function(e){
+      var t=e.target && e.target.closest ? e.target.closest('#mVliegBeheer') : null;
+      if(!t) return;
+      try{
+        var a=JSON.parse(localStorage.getItem('ommerschans_admin')||'null');
+        var s=localStorage.getItem('ommerschans_beheer_sessie')||'';
+        var ingelogd=!!(a && s && s===a.user);
+        if(!ingelogd){
+          e.stopPropagation(); e.preventDefault();
+          var m=document.getElementById('menu'); if(m) m.style.display='none';
+          var b=document.getElementById('beheer'); if(b) b.style.display='block';
+          var lk=document.getElementById('beheerLogin'); if(lk) lk.scrollIntoView();
+          alert('Log eerst in om Vogelvlucht te beheren.');
+        }
+      }catch(err){}
+    }, true);
     spiegelLogin();
     fixVliegBeheer();
     // Bollen-stand toepassen zodra het model geladen is
