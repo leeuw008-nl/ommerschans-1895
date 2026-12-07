@@ -233,6 +233,8 @@ joy.addEventListener('touchcancel',endJoy,{passive:false});
 function drawRoute(){const pts=ROUTE.map(p=>new THREE.Vector3(p[0],0.6,-p[1]));const g=new THREE.BufferGeometry().setFromPoints(pts);routeLine=new THREE.Line(g,new THREE.LineBasicMaterial({color:0x9a3b2e}));routeLine.visible=false;scene.add(routeLine);}
 // load GLB extern: model.glb staat naast index.html (GitHub: 2 bestanden, elk < 25 MB)
 document.getElementById('laadtekst').textContent='Model laden…';
+ // FIX: als model.glb na 20 sec nog niet geladen is, zeg dat dan (was: voor eeuwig "Model laden..." zonder fout).
+ setTimeout(function(){ var l=document.getElementById('laden'); if(l && l.style.display!=='none'){ document.getElementById('laadtekst').textContent='Laden duurt lang — controleer of model.glb naast index.html staat en ververs met Ctrl+Shift+R. Tip: sitegegevens wissen helpt als de oude service worker nog hangt.'; } }, 20000);
 try{
  const loader=new GLTFLoader();
  loader.load('model.glb',g=>{
