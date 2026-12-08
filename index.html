@@ -231,11 +231,12 @@ joy.addEventListener('touchcancel',endJoy,{passive:false});
 
 // route line
 function drawRoute(){const pts=ROUTE.map(p=>new THREE.Vector3(p[0],0.6,-p[1]));const g=new THREE.BufferGeometry().setFromPoints(pts);routeLine=new THREE.Line(g,new THREE.LineBasicMaterial({color:0x9a3b2e}));routeLine.visible=false;scene.add(routeLine);}
-// load GLB extern: model.glb staat naast index.html (GitHub: 2 bestanden, elk < 25 MB)
+// load GLB extern: model_deel1.glb + model_deel2.glb staan naast index.html (GitHub: elk < 25 MB)
 document.getElementById('laadtekst').textContent='Model laden…';
 try{
  const loader=new GLTFLoader();
- loader.load('model.glb',g=>{
+ let geladenDelen=0;
+ function onDeel(g){
   scene.add(g.scene);g.scene.rotation.y=Math.PI;g.scene.updateMatrixWorld(true); // model 180° gedraaid: voorzijde met dakkapel nu vooraan (zuid)
   g.scene.traverse(o=>{if(o.name==='Interieur')interieur=o;if(!o.isMesh)return;const mat=(o.material&&o.material.name)||'';if(mat==='glas')return;if(mat==='deur')return;vloerMeshes.push(o);botsMeshes.push(o);});
   g.scene.traverse(o=>{const x=o.userData;if(!x||x.type!=='deur')return;const blad=new THREE.Vector2(x.blad_richting[0],x.blad_richting[2]);const open=new THREE.Vector2(x.open_naar[0],x.open_naar[2]);const teken=(blad.y*open.x-blad.x*open.y)>0?1:-1;const midden=new THREE.Vector2(-(x.scharnier[0]+blad.x*x.breedte/2),-(x.scharnier[2]+blad.y*x.breedte/2));deuren.push({node:o,midden,teken,open:0,target:0});});
@@ -246,10 +247,12 @@ if(rest.length)parent.add(buildMesh(rest));
 groups.forEach(tris=>{if(!tris.length)return;let hx=1e9,zs=0,n=0,mx=0;const seen=new Set(tris);seen.forEach(v=>{const x=posA.getX(v),z=posA.getZ(v);if(x<hx)hx=x;zs+=z;n++;mx+=x;});const hz=zs/Math.max(n,1);const mesh=buildMesh(tris);mesh.position.set(-hx,0,-hz);const pivot=new THREE.Group();pivot.position.set(hx,0,hz);pivot.add(mesh);parent.add(pivot);deuren.push({node:pivot,midden:new THREE.Vector2(-(mx/Math.max(n,1)),-hz),teken:-1,open:0,target:0});});
 o.visible=false;});
 
+  if(++geladenDelen<2){ document.getElementById('laadtekst').textContent='Model laden… deel '+geladenDelen+' van 2 geladen…'; return; }
   drawRoute();
   document.getElementById('laden').style.display='none';
   (document.getElementById('status')||{}).textContent='Model geladen: 124.345 driehoeken · WASD lopen · klik op gele bollen voor verhalen';
- },undefined,e=>{document.getElementById('laadtekst').textContent='Fout bij laden: '+(e&&e.message?e.message:e);});
+ }
+ ['model_deel1.glb','model_deel2.glb'].forEach(function(f){ loader.load(f,onDeel,undefined,function(e){document.getElementById('laadtekst').textContent='Fout bij laden '+f+': '+(e&&e.message?e.message:e);}); });
 }catch(err){document.getElementById('laadtekst').textContent='Fout: '+err.message;}
 const down=new THREE.Raycaster(),forw=new THREE.Raycaster();
 const clock=new THREE.Clock();
