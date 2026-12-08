@@ -58,7 +58,7 @@ canvas{display:block;touch-action:none}
 #overCtrl button{width:38px;height:38px;border-radius:50%;font-size:18px;padding:0}
 #overCtrl .hint{color:#555;max-width:150px;line-height:1.2}
 body.joystick-uit #joy{display:none !important}
-body.vogel-fullscreen #pwaHeader,body.vogel-fullscreen #menu,body.vogel-fullscreen #top,body.vogel-fullscreen #panel,body.vogel-fullscreen #ruimtes,body.vogel-fullscreen #sens,body.vogel-fullscreen #joy,body.vogel-fullscreen #overCtrl,body.vogel-fullscreen #tourNav,body.vogel-fullscreen #beheer,body.vogel-fullscreen #vliegBeheer,body.vogel-fullscreen #pickBanner,body.vogel-fullscreen #laden{display:none !important}
+body.vogel-fullscreen #pwaHeader,body.vogel-fullscreen #menu,body.vogel-fullscreen #top,body.vogel-fullscreen #panel,body.vogel-fullscreen #ruimtes,body.vogel-fullscreen #sens,body.vogel-fullscreen #joy,body.vogel-fullscreen #overCtrl,body.vogel-fullscreen #tourNav,body.vogel-fullscreen #beheer,body.vogel-fullscreen #vliegBeheer,body.vogel-fullscreen #pickBanner,body.vogel-fullscreen #laden,body.vogel-fullscreen #vliegStop,body.vogel-fullscreen #vliegProgress,body.vogel-fullscreen #vliegMini,body.vogel-fullscreen #vliegActie,body.vogel-fullscreen #vliegOpgeslagen,body.vogel-fullscreen #vliegAccountDlg,body.vogel-fullscreen #vliegExportDlg{display:none !important}
 body.vogel-fullscreen{overflow:hidden}
 #joy,#sens,#overCtrl,#tourNav{transition:opacity .4s}
 body.controls-hidden #joy,body.controls-hidden #sens,body.controls-hidden #overCtrl,body.controls-hidden #tourNav{opacity:0;pointer-events:none}
@@ -652,6 +652,14 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
   function pasJoystickToe(){
     var aan=joystickAan();
     document.body.classList.toggle('joystick-uit', !aan);
+    try{
+      var vjb=document.getElementById('vliegJoyBtn');
+      if(vjb){
+        var forceAan=(vjb.textContent.indexOf('aan')!==-1);
+        if(aan && !forceAan) vjb.click();
+        else if(!aan && forceAan) vjb.click();
+      }
+    }catch(e){}
     var joy=document.getElementById('joy');
     if(joy && !document.body.classList.contains('vogel-fullscreen')){
       if(!aan) joy.style.display='none';
@@ -676,24 +684,52 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     }
     pasJoystickToe();
   }
+  var vogelFullscreenTimer=null, vogelFullscreenGestart=false, vogelFullscreenStoppen=false;
   function startVogelvluchtFullscreen(){
+    if(document.body.classList.contains('vogel-fullscreen')) return;
+    vogelFullscreenStoppen=false; vogelFullscreenGestart=false;
+    try{ if(typeof sluitMenu==='function') sluitMenu(); }catch(e){}
+    try{ if(typeof setMenuActief==='function') setMenuActief('mVlieg'); }catch(e){}
     var menu=document.getElementById('menu'); if(menu) menu.style.display='none';
     document.body.classList.add('vogel-fullscreen');
-    try{ if(document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen(); }catch(e){}
-    var pogingen=0;
-    (function probeer(){
-      var panel=document.getElementById('vliegBeheer');
-      var knop=null;
-      if(panel) panel.querySelectorAll('button').forEach(function(b){ if(!knop && b.textContent.trim()==='▶ vliegen') knop=b; });
-      if(knop){ knop.click(); return; }
-      if(++pogingen<20) setTimeout(probeer, 250);
-    })();
+    try{
+      if(document.documentElement.requestFullscreen && !document.fullscreenElement)
+        document.documentElement.requestFullscreen();
+    }catch(e){}
+    var mv=document.getElementById('mVlieg');
+    if(mv) mv.click();
+    else {
+      var vv=document.getElementById('vliegVlieg');
+      if(vv) vv.click();
+    }
+    vogelFullscreenGestart=true;
+    if(vogelFullscreenTimer) clearInterval(vogelFullscreenTimer);
+    vogelFullscreenTimer=setInterval(function(){
+      if(!document.body.classList.contains('vogel-fullscreen')) return;
+      var stop=document.getElementById('vliegStop');
+      var prog=document.getElementById('vliegProgress');
+      var nogBezig = stop && stop.style.display!=='none';
+      if(vogelFullscreenGestart && !nogBezig && (!prog || prog.style.display==='none')){
+        stopVogelvluchtFullscreen(false);
+      }
+    }, 500);
   }
-  function stopVogelvluchtFullscreen(){
+  function stopVogelvluchtFullscreen(beëindig){
+    if(vogelFullscreenStoppen) return;
+    vogelFullscreenStoppen=true;
+    if(vogelFullscreenTimer){ clearInterval(vogelFullscreenTimer); vogelFullscreenTimer=null; }
+    if(beëindig!==false){
+      try{
+        var bb=document.getElementById('vliegBeeindigBtn');
+        if(bb) bb.click();
+      }catch(e){}
+    }
     document.body.classList.remove('vogel-fullscreen');
     try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
     var menu=document.getElementById('menu'); if(menu) menu.style.display='';
+    try{ if(typeof setMenuActief==='function') setMenuActief('mWalk'); }catch(e){}
     pasJoystickToe();
+    vogelFullscreenStoppen=false;
   }
   function bouwVogelFullscreenKnop(){
     var menu=document.getElementById('menu'); if(!menu) return;
@@ -703,16 +739,16 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
       knop.id='menuVogelFullscreen';
       knop.textContent='🦅 Vogelvlucht fullscreen';
       knop.onclick=function(){ startVogelvluchtFullscreen(); };
-      var anker=document.getElementById('mVliegBeheer') || document.getElementById('menuJoystick');
+      var anker=document.getElementById('mVlieg') || document.getElementById('mVliegBeheer') || document.getElementById('menuJoystick');
       if(anker) menu.insertBefore(knop, anker.nextSibling);
       else menu.appendChild(knop);
     }
   }
   document.addEventListener('fullscreenchange', function(){
-    if(!document.fullscreenElement && document.body.classList.contains('vogel-fullscreen')) stopVogelvluchtFullscreen();
+    if(!document.fullscreenElement && document.body.classList.contains('vogel-fullscreen')) stopVogelvluchtFullscreen(true);
   });
   document.addEventListener('keydown', function(e){
-    if(e.key==='Escape' && document.body.classList.contains('vogel-fullscreen')) stopVogelvluchtFullscreen();
+    if(e.key==='Escape' && document.body.classList.contains('vogel-fullscreen')) stopVogelvluchtFullscreen(true);
   });
 
   // ---------- 2) Nieuwe inlog spiegelen naar oude sleutel ----------
@@ -795,6 +831,9 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     panel.querySelectorAll('button').forEach(function(b){
       if(/joystick/i.test(b.textContent)) b.style.display='none';
     });
+
+    // 3c) Joystick-stand uit het hoofdmenu opnieuw toepassen (sync met vlieg-joystick)
+    try{ if(typeof pasJoystickToe==='function') pasJoystickToe(); }catch(e){}
 
     // 4) "Opslaan + vliegen" -> "vliegen"; "Vliegen met nummers" weg
     panel.querySelectorAll('button').forEach(function(b){
