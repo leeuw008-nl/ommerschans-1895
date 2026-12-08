@@ -112,7 +112,7 @@ ROUTE.forEach(p=>{p[0]=-p[0];p[1]=-p[1];}); // 180° mee-gedraaid
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if(isTouch){document.getElementById('joy').style.display='block';}
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-power'});
-renderer.setPixelRatio(1));renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(1);renderer.setSize(innerWidth,innerHeight);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
 document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xcfdde6);scene.fog=new THREE.Fog(0xcfdde6,150,600);
