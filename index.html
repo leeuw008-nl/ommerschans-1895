@@ -823,16 +823,23 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     document.getElementById('fotoBannerTekst').textContent='📷 Foto maken, even geduld… (maximale kwaliteit)';
     banner.style.display='flex';
     setTimeout(function(){
-      try{
-        if(m==='360') maak360(camPos, 1);
-        else if(m==='stereo') maakStereo(camPos, 1);
-        else maakStereo360(camPos, 1);
-      }catch(e){
+      var fout=null, gelukt=false;
+      [1, 0.5, 0.25].forEach(function(kw){
+        if(gelukt) return;
         try{
-          if(m==='360') maak360(camPos, 0.5);
-          else if(m==='stereo') maakStereo(camPos, 0.5);
-          else maakStereo360(camPos, 0.5);
-        }catch(e2){ alert('Foto maken is niet gelukt op dit apparaat.'); }
+          if(m==='360') maak360(camPos, kw);
+          else if(m==='stereo') maakStereo(camPos, kw);
+          else maakStereo360(camPos, kw);
+          gelukt=true;
+        }catch(e){ fout=e; try{ console.error('Foto-fout (kwaliteit '+kw+'):', e); }catch(e2){} }
+      });
+      if(!gelukt){
+        var msg='360 foto maken is niet gelukt' + (fout && fout.message ? ': ' + fout.message : '');
+        try{ console.error(msg, fout); }catch(e){}
+        document.getElementById('fotoPrevTekst').innerHTML='<b style="color:#ff9d9d">Foto maken is niet gelukt</b><br>' + msg + '<br><span style="font-size:11px">Stuur deze tekst even door, dan zoek ik het verder op.</span>';
+        document.getElementById('fotoImg').src='';
+        var dl=document.getElementById('fotoDl'); dl.href='#'; dl.download='';
+        prev.style.display='flex';
       }
       banner.style.display='none';
     }, 60);
@@ -946,7 +953,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
   }
   function cubeNaarEquirectPixels(cubeRT, w, h){
     var renderer=window.renderer;
-    var eqRT=new window.THREE.WebGLRenderTarget(w, h, {samples:4});
+    var eqRT=new window.THREE.WebGLRenderTarget(w, h, {});
     var eqScene=new window.THREE.Scene();
     var quad=new window.THREE.Mesh(new window.THREE.PlaneGeometry(2,2), equirectShader(cubeRT.texture));
     quad.frustumCulled=false;
@@ -971,7 +978,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     var ctx=canvas.getContext('2d');
     zonderTonemapping(function(){
       var verborgen=verbergFotoRommel();
-      var cubeRT=new THREE.WebGLCubeRenderTarget(cubeMaat, {generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter, samples:4});
+      var cubeRT=new THREE.WebGLCubeRenderTarget(cubeMaat, {generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter});
       var cubeCam=new THREE.CubeCamera(0.1, 600, cubeRT);
       cubeCam.position.copy(camPos);
       cubeCam.update(renderer, scene);
@@ -1002,7 +1009,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
         oogCam.rotation.order='YXZ';
         oogCam.position.copy(oogPos);
         oogCam.rotation.set(k.pitch, k.yaw, 0);
-        var rt=new THREE.WebGLRenderTarget(oogMaat, oogMaat, {samples:4});
+        var rt=new THREE.WebGLRenderTarget(oogMaat, oogMaat, {});
         var oudRT=renderer.getRenderTarget();
         renderer.setRenderTarget(rt);
         renderer.render(scene, oogCam);
@@ -1032,7 +1039,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
       ['links','rechts'].forEach(function(kant, idx){
         var verborgen=verbergFotoRommel();
         var oogPos=camPos.clone().addScaledVector(k.rechts, kant==='links' ? -HALF_IPD : HALF_IPD);
-        var cubeRT=new THREE.WebGLCubeRenderTarget(cubeMaat, {generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter, samples:4});
+        var cubeRT=new THREE.WebGLCubeRenderTarget(cubeMaat, {generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter});
         var cubeCam=new THREE.CubeCamera(0.1, 600, cubeRT);
         cubeCam.position.copy(oogPos);
         cubeCam.update(renderer, scene);
@@ -1049,7 +1056,9 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
 
   function toonResultaat(canvas, tekst, naamPrefix){
     var naam=naamPrefix+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.jpg';
-    var url=canvas.toDataURL('image/jpeg', 0.95);
+    var url;
+    try{ url=canvas.toDataURL('image/jpeg', 0.95); }
+    catch(e){ throw new Error('Foto opslaan als JPG mislukt: ' + (e && e.message ? e.message : e)); }
     document.getElementById('fotoPrevTekst').innerHTML=tekst;
     document.getElementById('fotoImg').src=url;
     var dl=document.getElementById('fotoDl');
