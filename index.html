@@ -1026,31 +1026,104 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
       'stereo-foto-ommerschans-');
   }
 
+  // --- Stereo 360°: per kubusvlak een eigen oogverschuiving (echt stereo in alle richtingen) ---
+  // Elk vlak wordt met een 90°-camera gerenderd vanuit een oogpunt dat 31,5 mm opzij staat,
+  // loodrecht op dat vlak. Daarna wordt het panorama in JS uit de 6 vlakken samengesteld.
+  // (De vorige versie verschoof beide panorama's alleen in de kijkrichting: diepte klopte
+  // alleen recht vooruit en was achter je zelfs omgedraaid.)
+  var STEREO_VLAKKEN=[
+    {dir:[1,0,0],  up:[0,1,0]},
+    {dir:[-1,0,0], up:[0,1,0]},
+    {dir:[0,1,0],  up:[0,0,-1]},
+    {dir:[0,-1,0], up:[0,0,1]},
+    {dir:[0,0,1],  up:[0,1,0]},
+    {dir:[0,0,-1], up:[0,1,0]}
+  ];
+  STEREO_VLAKKEN.forEach(function(v){
+    var d=v.dir, u=v.up;
+    var r=[d[1]*u[2]-d[2]*u[1], d[2]*u[0]-d[0]*u[2], d[0]*u[1]-d[1]*u[0]];
+    var l=Math.sqrt(r[0]*r[0]+r[1]*r[1]+r[2]*r[2]);
+    v.R=[r[0]/l, r[1]/l, r[2]/l];
+  });
   function maakStereo360(camPos, kw){
     var THREE=window.THREE, scene=window.scene, renderer=window.renderer;
     if(!THREE || !scene || !renderer) return;
-    var cubeMaat=Math.round(2048*kw), w=Math.round(4096*kw), h=Math.round(2048*kw);
+    var vlakMaat=Math.round(2048*kw), w=Math.round(4096*kw), h=Math.round(2048*kw);
     var canvas=document.createElement('canvas');
     canvas.width=w; canvas.height=h*2;
     var ctx=canvas.getContext('2d');
-    var k=kijkrichting();
     var HALF_IPD=0.0315;
     zonderTonemapping(function(){
-      ['links','rechts'].forEach(function(kant, idx){
-        var verborgen=verbergFotoRommel();
-        var oogPos=camPos.clone().addScaledVector(k.rechts, kant==='links' ? -HALF_IPD : HALF_IPD);
-        var cubeRT=new THREE.WebGLCubeRenderTarget(cubeMaat, {generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter});
-        var cubeCam=new THREE.CubeCamera(0.1, 600, cubeRT);
-        cubeCam.position.copy(oogPos);
-        cubeCam.update(renderer, scene);
-        toonFotoRommel(verborgen);
-        var buf=cubeNaarEquirectPixels(cubeRT, w, h);
-        cubeRT.dispose();
-        pixelsNaarCanvas(buf, w, h, false, ctx, 0, idx*h);
-      });
+      var verborgen=verbergFotoRommel();
+      try{
+        ['links','rechts'].forEach(function(kant, oogIdx){
+          // 1) Alle 6 vlakken renderen, elk vanuit zijn eigen oogpunt
+          var vlakData=[];
+          STEREO_VLAKKEN.forEach(function(vlak){
+            var R=vlak.R, sgn=(kant==='links' ? -HALF_IPD : HALF_IPD);
+            var oog=new THREE.Vector3(camPos.x+R[0]*sgn, camPos.y+R[1]*sgn, camPos.z+R[2]*sgn);
+            var cam=new THREE.PerspectiveCamera(90, 1, 0.1, 600);
+            cam.up.set(vlak.up[0], vlak.up[1], vlak.up[2]);
+            cam.position.copy(oog);
+            cam.lookAt(oog.x+vlak.dir[0], oog.y+vlak.dir[1], oog.z+vlak.dir[2]);
+            var rt=new THREE.WebGLRenderTarget(vlakMaat, vlakMaat);
+            var oudRT=renderer.getRenderTarget();
+            renderer.setRenderTarget(rt);
+            renderer.render(scene, cam);
+            var buf=new Uint8Array(vlakMaat*vlakMaat*4);
+            renderer.readRenderTargetPixels(rt, 0, 0, vlakMaat, vlakMaat, buf);
+            renderer.setRenderTarget(oudRT);
+            rt.dispose();
+            // Buffer staat ondersteboven (perspectief) -> omdraaien naar boven-is-boven
+            var data=new Uint8Array(vlakMaat*vlakMaat*4);
+            for(var yy=0; yy<vlakMaat; yy++){
+              data.set(buf.subarray((vlakMaat-1-yy)*vlakMaat*4, (vlakMaat-yy)*vlakMaat*4), yy*vlakMaat*4);
+            }
+            vlakData.push(data);
+          });
+          // 2) Panorama samenstellen: per pixel richting -> vlak -> bilineair sample
+          var img=ctx.createImageData(w, h);
+          var d=img.data;
+          for(var y=0; y<h; y++){
+            var theta=(0.5-(y+0.5)/h)*Math.PI;
+            var sinT=Math.sin(theta), cosT=Math.cos(theta);
+            for(var x=0; x<w; x++){
+              var phi=((x+0.5)/w*2-1)*Math.PI;
+              var sinP=Math.sin(phi), cosP=Math.cos(phi);
+              var dx=cosT*sinP, dy=sinT, dz=cosT*cosP;
+              var ax=Math.abs(dx), ay=Math.abs(dy), az=Math.abs(dz);
+              var fi, s;
+              if(ax>=ay && ax>=az){ fi=dx>0?0:1; s=dx>0?dx:-dx; }
+              else if(ay>=ax && ay>=az){ fi=dy>0?2:3; s=dy>0?dy:-dy; }
+              else { fi=dz>0?4:5; s=dz>0?dz:-dz; }
+              var vlak=STEREO_VLAKKEN[fi];
+              var R=vlak.R, uu=vlak.up;
+              var u=(dx*R[0]+dy*R[1]+dz*R[2])/s;
+              var v=(dx*uu[0]+dy*uu[1]+dz*uu[2])/s;
+              var fx=(u+1)/2*(vlakMaat-1), fy=(1-v)/2*(vlakMaat-1);
+              var x0=Math.floor(fx), y0=Math.floor(fy);
+              var x1=Math.min(x0+1, vlakMaat-1), y1=Math.min(y0+1, vlakMaat-1);
+              var tx=fx-x0, ty=fy-y0;
+              var fd=vlakData[fi];
+              var oi=(y*w+x)*4;
+              for(var c=0; c<3; c++){
+                var p00=fd[(y0*vlakMaat+x0)*4+c], p10=fd[(y0*vlakMaat+x1)*4+c];
+                var p01=fd[(y1*vlakMaat+x0)*4+c], p11=fd[(y1*vlakMaat+x1)*4+c];
+                var lin=((p00*(1-tx)+p10*tx)*(1-ty)+(p01*(1-tx)+p11*tx)*ty)/255;
+                d[oi+c]=Math.round(naarSRGB(aces(lin))*255);
+              }
+              d[oi+3]=255;
+            }
+          }
+          var tmp=document.createElement('canvas');
+          tmp.width=w; tmp.height=h;
+          tmp.getContext('2d').putImageData(img, 0, 0);
+          ctx.drawImage(tmp, 0, oogIdx*h);
+        });
+      } finally { toonFotoRommel(verborgen); }
     });
     toonResultaat(canvas,
-      '<b>Stereo 360° foto gemaakt (4096 x 4096)</b><br>Bovenste helft = linkeroog, onderste helft = rechteroog. Open hem in een VR-viewer, YouTube of Facebook als 360-stereo (over-under). In de kijkrichting waarin je stond is het 3D-effect het sterkst.',
+      '<b>Stereo 360° foto gemaakt (4096 x 4096)</b><br>Bovenste helft = linkeroog, onderste helft = rechteroog. Kies in je VR-viewer expliciet <b>360° + stereo (over-under / top-bottom)</b> — zonder die instelling toont hij hem als gewone 2D-360° en zie je geen diepte. Het 3D-effect is nu in alle richtingen aanwezig.',
       'stereo360-foto-ommerschans-');
   }
 
@@ -1066,6 +1139,61 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     var panel=document.getElementById('panel'); if(panel) panel.style.display='none';
     prev.style.display='flex';
   }
+})();
+</script>
+
+<script>
+// JOYSTICK in het hamburgermenu (niet-beheer deel) — verplaatst uit Vogelvlucht beheren.
+// De knoppen #vliegJoyBtn (beheer-paneel) en #vliegMiniJoy (minibalk) worden verborgen;
+// deze ene knop stuurt de joystick nu aan, met dezelfde opslag als voorheen.
+(function(){
+  var JOY_KEY='ommerschans_joystick';
+  var st=document.createElement('style');
+  st.textContent='body.joystick-uit #joy{display:none !important} #vliegJoyBtn,#vliegMiniJoy{display:none !important}';
+  document.head.appendChild(st);
+  function joystickAan(){ try{ return localStorage.getItem(JOY_KEY)!=='uit'; }catch(e){ return true; } }
+  function tekenJoystickKnop(){
+    var knop=document.getElementById('menuJoystick');
+    if(knop) knop.textContent = joystickAan() ? '🕹 Joystick: aan' : '🕹 Joystick: uit';
+  }
+  function pasJoystickToe(){
+    var aan=joystickAan();
+    document.body.classList.toggle('joystick-uit', !aan);
+    try{
+      var vjb=document.getElementById('vliegJoyBtn');
+      if(vjb){
+        var forceAan=(vjb.textContent.indexOf('aan')!==-1);
+        if(aan && !forceAan) vjb.click();
+        else if(!aan && forceAan) vjb.click();
+      }
+    }catch(e){}
+    var joy=document.getElementById('joy');
+    if(joy){
+      if(!aan){ joy.style.display='none'; joy.classList.remove('vliegJoyForce'); }
+      else { joy.style.display='block'; joy.classList.add('vliegJoyForce'); }
+    }
+    tekenJoystickKnop();
+  }
+  function bouwJoystickKnop(){
+    var menu=document.getElementById('menu'); if(!menu) return;
+    if(document.getElementById('menuJoystick')){ pasJoystickToe(); return; }
+    var knop=document.createElement('button');
+    knop.id='menuJoystick';
+    knop.onclick=function(){
+      try{ localStorage.setItem(JOY_KEY, joystickAan() ? 'uit' : 'aan'); }catch(e){}
+      pasJoystickToe();
+    };
+    // In het hamburgermenu, bij de Vogelvlucht-knoppen (niet in het beheer-paneel)
+    var anker=document.getElementById('mVliegBeheer') || document.getElementById('menuBollen') || document.getElementById('mOver');
+    if(anker && anker.nextSibling) menu.insertBefore(knop, anker.nextSibling);
+    else menu.appendChild(knop);
+    pasJoystickToe();
+    // Als Vogelvlucht beheren geopend wordt, de (verborgen) beheer-knop 1x syncen
+    var mb=document.getElementById('mVliegBeheer');
+    if(mb) mb.addEventListener('click', function(){ setTimeout(pasJoystickToe, 700); });
+  }
+  if(document.readyState==='complete'){ setTimeout(bouwJoystickKnop, 300); }
+  else{ window.addEventListener('load', function(){ setTimeout(bouwJoystickKnop, 300); }); }
 })();
 </script>
 </body></html>
