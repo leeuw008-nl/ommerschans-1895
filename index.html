@@ -1009,7 +1009,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
         oogCam.rotation.order='YXZ';
         oogCam.position.copy(oogPos);
         oogCam.rotation.set(k.pitch, k.yaw, 0);
-        var rt=new THREE.WebGLRenderTarget(oogMaat, oogMaat, {});
+        var rt=new THREE.WebGLRenderTarget(oogW, oogH);
         var oudRT=renderer.getRenderTarget();
         renderer.setRenderTarget(rt);
         renderer.render(scene, oogCam);
@@ -1031,17 +1031,20 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
   // kijkrichting van die sector (fout max. 11° i.p.v. 45° bij de kubusvlak-methode).
   // Boven/onder 50°: kappen met een vaste oogverschuiving (bij de polen is ODS
   // per definitie niet exact op te lossen, daar kijkt men in de praktijk zelden).
+  // LET OP: de sample-coördinaten moeten gedeeld worden door tan(kijkhoek/2) en
+  // (horizontaal) door tan(kijkhoek/2) x aspect — bij 90°-vlakken is dat 1, bij
+  // deze 100°-sectoren niet. Zonder die deling klopt de foto niet.
   var STEREO_SECTOREN=[];
   (function(){
-    var N=16;
+    var N=16, tanV=Math.tan(50*Math.PI/180);
     for(var k=0;k<N;k++){
       var a=-Math.PI+(k+0.5)*(2*Math.PI/N);
-      STEREO_SECTOREN.push({dir:[Math.sin(a), 0, Math.cos(a)], up:[0,1,0], R:[-Math.cos(a), 0, Math.sin(a)]});
+      STEREO_SECTOREN.push({dir:[Math.sin(a), 0, Math.cos(a)], up:[0,1,0], R:[-Math.cos(a), 0, Math.sin(a)], tanV:tanV, tanH:tanV*0.25});
     }
   })();
   var STEREO_KAPPEN=[
-    {dir:[0,1,0],  up:[0,0,-1], R:[-1,0,0]},
-    {dir:[0,-1,0], up:[0,0,1],  R:[-1,0,0]}
+    {dir:[0,1,0],  up:[0,0,-1], R:[-1,0,0], tanV:1, tanH:1},
+    {dir:[0,-1,0], up:[0,0,1],  R:[-1,0,0], tanV:1, tanH:1}
   ];
   function sampleBilinear(data, W, H, fx, fy){
     var x0=Math.max(0, Math.min(W-1, Math.floor(fx))), y0=Math.max(0, Math.min(H-1, Math.floor(fy)));
@@ -1104,22 +1107,19 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
               var phi=((x+0.5)/w*2-1)*Math.PI;
               var sinP=Math.sin(phi), cosP=Math.cos(phi);
               var dx=cosT*sinP, dy=sinT, dz=cosT*cosP;
-              var data, W2, H2, u, v, s;
+              var data, W2, H2, obj, s;
               if(theta > KAP_HOEK || theta < -KAP_HOEK){
-                var kap=theta>0 ? STEREO_KAPPEN[0] : STEREO_KAPPEN[1];
+                obj=theta>0 ? STEREO_KAPPEN[0] : STEREO_KAPPEN[1];
                 data=theta>0 ? kapBoven : kapOnder; W2=kapMaat; H2=kapMaat;
-                s=dx*kap.dir[0]+dy*kap.dir[1]+dz*kap.dir[2];
-                u=(dx*kap.R[0]+dy*kap.R[1]+dz*kap.R[2])/s;
-                v=(dx*kap.up[0]+dy*kap.up[1]+dz*kap.up[2])/s;
               } else {
                 var ki=Math.floor((phi+Math.PI)/(2*Math.PI/STEREO_SECTOREN.length));
                 if(ki<0) ki=0; if(ki>=STEREO_SECTOREN.length) ki=STEREO_SECTOREN.length-1;
-                var sec=STEREO_SECTOREN[ki];
+                obj=STEREO_SECTOREN[ki];
                 data=sectoren[ki]; W2=secW; H2=secH;
-                s=dx*sec.dir[0]+dy*sec.dir[1]+dz*sec.dir[2];
-                u=(dx*sec.R[0]+dy*sec.R[1]+dz*sec.R[2])/s;
-                v=(dx*sec.up[0]+dy*sec.up[1]+dz*sec.up[2])/s;
               }
+              s=dx*obj.dir[0]+dy*obj.dir[1]+dz*obj.dir[2];
+              var u=(dx*obj.R[0]+dy*obj.R[1]+dz*obj.R[2])/s/obj.tanH;
+              var v=(dx*obj.up[0]+dy*obj.up[1]+dz*obj.up[2])/s/obj.tanV;
               var fx=(u+1)/2*(W2-1), fy=(1-v)/2*(H2-1);
               var rgb=sampleBilinear(data, W2, H2, fx, fy);
               var oi=(y*w+x)*4;
