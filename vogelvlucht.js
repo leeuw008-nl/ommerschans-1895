@@ -73,6 +73,11 @@ function stopVlucht(landen){if(!vluchtActief&&!vluchtGepauzeerd)return;vluchtAct
 // met vaste 30 fps, dus de opname duurt langer dan de vlucht zelf, maar elk
 // beeldje is scherp en de snelheid is overal gelijk. De fotocode wordt hier
 // niet gebruikt of veranderd.
+// Timing: de opname loopt via WebCodecs (VideoEncoder) als de browser dat
+// kan — elk beeldje krijgt een exact 30 fps-tijdstempel, zodat de snelheid
+// klopt ongeacht hoe snel het renderen gaat. Zonder WebCodecs valt hij
+// terug op MediaRecorder; dan stempelt de browser de beeldjes met de
+// muurklok en loopt Full HD te snel en VR180 te langzaam/met stootjes.
 // SBS: elk beeldje 2x gerenderd (linkeroog / rechteroog, 3,25 cm uit elkaar).
 // VR180: per oog een GPU-kubus + equirect-shader. Scherp = kubus 2048,
 //   video 5120×2560, 50 Mbps; Snel = kubus 1024, video 3840×1920, 30 Mbps.
@@ -98,6 +103,100 @@ function vliegOpnameAfmetingen(f){if(f==='hd2d')return{W:1920,H:1080,aspect:1920
 function vliegOpnameKnopUpdate(){const b=document.getElementById('vliegOpnemen');if(!b)return;const lb=vliegOpnameFormaatLabel();if(vliegOpnameGewapend){b.style.background='#c0392b';b.style.color='#fff';b.style.borderColor='#c0392b';b.textContent='● Opname aan ('+lb+')';}else{b.style.background='';b.style.color='';b.style.borderColor='';b.textContent='🎥 Opnemen ('+lb+')';}}
 function vliegOpnameWapen(){if(vliegOpname)return;vliegOpnameGewapend=!vliegOpnameGewapend;vliegOpnameKnopUpdate();}
 function vliegOpnameBalkUpdate(){const el=document.getElementById('vliegOpnameTekst');if(!el||!vliegOpname)return;const pc=Math.round(100*vliegOpname.frame/vliegOpname.frames);el.textContent='🔴 Opname ('+vliegOpnameFormaatLabel()+')… beeldje '+vliegOpname.frame+' / '+vliegOpname.frames+' ('+pc+'%)';}
+// ---------- WebM-muxer (minimaal, voor VP9-frames uit WebCodecs) ----------
+// WebCodecs geeft losse geëncodeerde frames zonder container; deze muxer
+// schrijft ze weg als een afspeelbaar .webm-bestand (geen SeekHead/Cues —
+// afspelen werkt, zoeken is wat minder precies).
+function webmVint(n){
+  for(let len=1;len<=8;len++){
+    if(n<Math.pow(2,7*len)){
+      const out=new Uint8Array(len);let v=n;
+      for(let i=len-1;i>=1;i--){out[i]=v&0xFF;v=Math.floor(v/256);}
+      out[0]=(1<<(8-len))|v;
+      return out;
+    }
+  }
+  throw new Error('webm: te groot');
+}
+function webmUint(n,bytes){
+  const out=new Uint8Array(bytes);
+  for(let i=bytes-1;i>=0;i--){out[i]=n&0xFF;n=Math.floor(n/256);}
+  return out;
+}
+function webmStr(s){
+  const out=new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++)out[i]=s.charCodeAt(i)&0xFF;
+  return out;
+}
+function webmId(hex){
+  const out=new Uint8Array(hex.length/2);
+  for(let i=0;i<out.length;i++)out[i]=parseInt(hex.substr(i*2,2),16);
+  return out;
+}
+function webmEl(idHex,payload){
+  const id=webmId(idHex),size=webmVint(payload.length);
+  const out=new Uint8Array(id.length+size.length+payload.length);
+  out.set(id,0);out.set(size,id.length);out.set(payload,id.length+size.length);
+  return out;
+}
+function webmConcat(list){
+  let len=0;list.forEach(a=>{len+=a.length;});
+  const out=new Uint8Array(len);let o=0;
+  list.forEach(a=>{out.set(a,o);o+=a.length;});
+  return out;
+}
+function webmMux(frames,W,H,fps){
+  frames=frames.slice().sort((a,b)=>a.index-b.index);
+  const msPerFrame=1000/fps;
+  const duurMs=frames.length*msPerFrame;
+  const ebml=webmEl('1A45DFA3',webmConcat([
+    webmEl('4286',webmUint(1,1)),
+    webmEl('42F7',webmUint(1,1)),
+    webmEl('42F2',webmUint(4,1)),
+    webmEl('42F3',webmUint(8,1)),
+    webmEl('4282',webmStr('webm')),
+    webmEl('4287',webmUint(2,1)),
+    webmEl('4285',webmUint(2,1))
+  ]));
+  const duurBuf=new Uint8Array(8);new DataView(duurBuf.buffer).setFloat64(0,duurMs,false);
+  const info=webmEl('1549A966',webmConcat([
+    webmEl('2AD7B1',webmUint(1000000,3)),
+    webmEl('4489',duurBuf),
+    webmEl('5741',webmStr('Ommerschans')),
+    webmEl('5742',webmStr('Ommerschans'))
+  ]));
+  const tracks=webmEl('1654AE6B',webmEl('AE',webmConcat([
+    webmEl('D7',webmUint(1,1)),
+    webmEl('73C5',webmUint(1,1)),
+    webmEl('83',webmUint(1,1)),
+    webmEl('86',webmStr('V_VP9')),
+    webmEl('E0',webmConcat([
+      webmEl('B0',webmUint(W,2)),
+      webmEl('BA',webmUint(H,2)),
+      webmEl('54B0',webmUint(W,2)),
+      webmEl('54BA',webmUint(H,2))
+    ]))
+  ])));
+  // Clusters om de 150 frames (5 s), zodat de SimpleBlock-tijdstempels
+  // klein blijven (int16, milliseconden, relatief aan de cluster)
+  const clusters=[];
+  for(let start=0;start<frames.length;start+=150){
+    const deel=frames.slice(start,start+150);
+    const clusterTs=Math.round(deel[0].index*msPerFrame);
+    const blokken=[webmEl('E7',webmUint(clusterTs,4))];
+    deel.forEach(fr=>{
+      const tc=Math.round(fr.index*msPerFrame)-clusterTs;
+      const kop=new Uint8Array(4);
+      kop[0]=0x81;kop[1]=(tc>>8)&0xFF;kop[2]=tc&0xFF;kop[3]=fr.key?0x80:0x00;
+      blokken.push(webmEl('A3',webmConcat([kop,fr.data])));
+    });
+    clusters.push(webmEl('1F43B675',webmConcat(blokken)));
+  }
+  const segmentPayload=webmConcat([info,tracks].concat(clusters));
+  const segId=webmId('18538067');
+  const segSize=new Uint8Array(8);segSize.fill(0xFF);segSize[0]=0x01; // onbekende grootte
+  return new Blob([webmConcat([ebml,webmConcat([segId,segSize,segmentPayload])])],{type:'video/webm'});
+}
 // VR180-spullen: kubussen worden opnieuw gebouwd als de kwaliteit wisselt;
 // shader/scene blijven staan
 let vr180CubeL=null,vr180CubeR=null,vr180EqScene=null,vr180EqMat=null,vr180Dummy=null,vr180KwaliteitGebouwd='';
@@ -128,34 +227,64 @@ function vr180Voorbereid(kwaliteit){
   vr180EqScene.add(quad);
   vr180Dummy=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 }
-function startVliegOpname(){
+async function startVliegOpname(){
   if(vliegOpname)return;
-  if(!window.MediaRecorder||!renderer.domElement.captureStream){alert('Deze browser kan geen video opnemen.');return;}
+  if(!window.MediaRecorder&&!window.VideoEncoder){alert('Deze browser kan geen video opnemen.');return;}
   const rt=vluchtRoute();if(!rt.punten||rt.punten.length<2){alert('Maak eerst een route met minstens 2 punten.');return;}
   vliegOpslaan();
   const formaat=vliegOpnameFormaat;
   const snelheid=vliegOpnameSnelheid;
   const kwaliteit=vliegOpnameVR180Kwaliteit;
   const afm=vliegOpnameAfmetingen(formaat);
-  // Recorder klaarzetten vóór de vlucht start, zodat een fout niet halverwege strandt
   const renderOrig=renderer.render.bind(renderer);
-  const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
-  let stream=null,track=null,recorder=null;
+  const pixelRatioOrig=renderer.getPixelRatio();
+  const bitrate=formaat==='vr180'?(kwaliteit==='scherp'?50000000:30000000):20000000;
+  // WebCodecs proberen: exacte 30 fps-tijdstempels, ongeacht de rendersnelheid
+  let encoder=null,webmChunks=[],encoderFouten=[];
+  if(window.VideoEncoder&&window.VideoFrame){
+    try{
+      const codec=afm.W>4096?'vp09.00.60.08':'vp09.00.51.08';
+      const cfg={codec:codec,width:afm.W,height:afm.H,bitrate:bitrate,framerate:OPNAME_FPS,keyframeInterval:90,hardwareAcceleration:'prefer-hardware',latencyMode:'quality'};
+      const sup=await VideoEncoder.isConfigSupported(cfg);
+      if(sup&&sup.supported){
+        encoder=new VideoEncoder({
+          output:(chunk,meta)=>{
+            const buf=new Uint8Array(chunk.byteLength);chunk.copyTo(buf);
+            webmChunks.push({data:buf,key:chunk.type==='key',index:Math.round(chunk.timestamp/(1000000/OPNAME_FPS))});
+          },
+          error:(e)=>{encoderFouten.push(e);try{console.error('VideoEncoder-fout:',e);}catch(_){}}
+        });
+        encoder.configure(cfg);
+      }
+    }catch(e){encoder=null;webmChunks=[];encoderFouten=[];}
+  }
+  // MediaRecorder als terugval (oud gedrag: snelheid hangt dan van de rendersnelheid af)
+  let stream=null,track=null,recorder=null,mime='';
+  if(!encoder){
+    mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
+  }
   try{
     renderer.render=vliegOpnameNoop; // animate-loop rendert even niets
+    renderer.setPixelRatio(1); // canvas wordt precies afm.W × afm.H (geen retina-vergroting)
     renderer.setSize(afm.W,afm.H,false);
     camera.aspect=afm.aspect;camera.updateProjectionMatrix();
     if(formaat==='vr180')vr180Voorbereid(kwaliteit);
-    stream=renderer.domElement.captureStream(0);track=stream.getVideoTracks()[0];
-    if(!track||!track.requestFrame){try{stream.getTracks().forEach(x=>x.stop());}catch(e){}stream=renderer.domElement.captureStream(OPNAME_FPS);track=null;}
-    recorder=new MediaRecorder(stream,{mimeType:mime||undefined,videoBitsPerSecond:formaat==='vr180'?(kwaliteit==='scherp'?50000000:30000000):20000000});
+    if(!encoder){
+      stream=renderer.domElement.captureStream(0);track=stream.getVideoTracks()[0];
+      if(!track||!track.requestFrame){try{stream.getTracks().forEach(x=>x.stop());}catch(e){}stream=renderer.domElement.captureStream(OPNAME_FPS);track=null;}
+      recorder=new MediaRecorder(stream,{mimeType:mime||undefined,videoBitsPerSecond:bitrate});
+    }
   }catch(e){
-    renderer.render=renderOrig;renderer.setSize(innerWidth,innerHeight);
+    if(encoder){try{encoder.close();}catch(_){}}
+    renderer.render=renderOrig;renderer.setPixelRatio(pixelRatioOrig);renderer.setSize(innerWidth,innerHeight);
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
     alert('Opname kon niet starten.');return;
   }
-  const chunks=[];recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
-  recorder.onstop=()=>{vliegOpnameKlaar(chunks,mime);};
+  const chunks=[];
+  if(recorder){
+    recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+    recorder.onstop=()=>{vliegOpnameKlaar();};
+  }
   startVlucht(false);
   vluchtActief=false;vluchtGepauzeerd=true; // live-vlucht uit: de opname stuurt
   vliegStopBalk('uit');
@@ -164,15 +293,17 @@ function startVliegOpname(){
   const afstanden=[];let s=0;
   while(s<vluchtLengte&&afstanden.length<144000){afstanden.push(s);s+=vluchtSnelheid(s)/OPNAME_FPS*snelheid;}
   afstanden.push(vluchtLengte);
-  vliegOpname={recorder,chunks,stream,track,frame:0,frames:afstanden.length,afstanden,renderOrig,gestopt:false,raf:0,yaw:yaw,pitch:pitch,formaat:formaat,snelheid:snelheid,kwaliteit:kwaliteit,W:afm.W,H:afm.H,aspect:afm.aspect};
+  vliegOpname={recorder,chunks,mime,stream,track,encoder,webmChunks,encoderFouten,frame:0,frames:afstanden.length,afstanden,renderOrig,gestopt:false,raf:0,yaw:yaw,pitch:pitch,formaat:formaat,snelheid:snelheid,kwaliteit:kwaliteit,W:afm.W,H:afm.H,aspect:afm.aspect,pixelRatioOrig:pixelRatioOrig};
   const balk=document.getElementById('vliegOpnameBalk');if(balk)balk.style.display='flex';
   vliegOpnameBalkUpdate();
-  try{recorder.start(250);}catch(e){
-    vliegOpname=null;renderer.render=renderOrig;renderer.setSize(innerWidth,innerHeight);
-    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-    try{stopVlucht();}catch(_){}
-    vliegOpnameGewapend=false;vliegOpnameKnopUpdate();
-    alert('Opname kon niet starten.');return;
+  if(recorder){
+    try{recorder.start(250);}catch(e){
+      vliegOpname=null;renderer.render=renderOrig;renderer.setPixelRatio(pixelRatioOrig);renderer.setSize(innerWidth,innerHeight);
+      camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+      try{stopVlucht();}catch(_){}
+      vliegOpnameGewapend=false;vliegOpnameKnopUpdate();
+      alert('Opname kon niet starten.');return;
+    }
   }
   vliegOpname.raf=requestAnimationFrame(vliegOpnameStap);
 }
@@ -231,32 +362,55 @@ function vliegOpnameStap(){
     renderer.setScissorTest(false);renderer.setViewport(0,0,OPNAME_BREEDTE*2,OPNAME_HOOGTE);
   }
   renderer.render=vliegOpnameNoop; // animate-loop weer stil
-  if(op.track&&op.track.requestFrame)op.track.requestFrame();
+  // Beeldje vastleggen: WebCodecs met exact 30 fps-tijdstempel,
+  // of MediaRecorder (terugval) met de muurklok
+  let wacht=false;
+  if(op.encoder){
+    if(op.encoderFouten&&op.encoderFouten.length){vliegOpnameStop();return;}
+    try{
+      const ts=Math.round(op.frame*1000000/OPNAME_FPS);
+      const vf=new VideoFrame(renderer.domElement,{timestamp:ts,duration:Math.round(1000000/OPNAME_FPS),alpha:'discard'});
+      op.encoder.encode(vf);
+      vf.close();
+    }catch(e){vliegOpnameStop();return;}
+    if(op.encoder.encodeQueueSize>20)wacht=true; // encoder even laten bijbenen
+  }else if(op.track&&op.track.requestFrame)op.track.requestFrame();
   op.frame++;
   if(op.frame%5===0)vliegOpnameBalkUpdate();
-  op.raf=requestAnimationFrame(vliegOpnameStap);
+  if(wacht){op.raf=setTimeout(()=>{op.raf=requestAnimationFrame(vliegOpnameStap);},20);}
+  else op.raf=requestAnimationFrame(vliegOpnameStap);
 }
 function vliegOpnameStop(){
   const op=vliegOpname;if(!op)return;
   op.gestopt=true;
-  if(op.raf)cancelAnimationFrame(op.raf);
-  try{if(op.recorder.state!=='inactive')op.recorder.stop();}catch(e){vliegOpnameKlaar(op.chunks,'');}
+  if(op.raf){cancelAnimationFrame(op.raf);clearTimeout(op.raf);}
+  if(op.encoder){vliegOpnameKlaar();}
+  else{
+    try{if(op.recorder.state!=='inactive')op.recorder.stop();}catch(e){vliegOpnameKlaar();}
+  }
 }
-function vliegOpnameKlaar(chunks,mime){
+async function vliegOpnameKlaar(){
   const op=vliegOpname;if(!op)return;vliegOpname=null;
   renderer.render=op.renderOrig;
+  renderer.setPixelRatio(op.pixelRatioOrig||1);
   renderer.setSize(innerWidth,innerHeight);
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  try{op.stream.getTracks().forEach(x=>x.stop());}catch(e){}
+  if(op.stream){try{op.stream.getTracks().forEach(x=>x.stop());}catch(e){}}
   const balk=document.getElementById('vliegOpnameBalk');if(balk)balk.style.display='none';
   try{stopVlucht();}catch(e){}
   vliegOpnameGewapend=false;vliegOpnameKnopUpdate();
-  if(!chunks||!chunks.length){alert('Opname mislukt: er is geen beeld opgenomen.');return;}
-  const blob=new Blob(chunks,{type:mime||'video/webm'});
   const snelSuffix=(op.snelheid&&op.snelheid!==1)?('-'+op.snelheid+'x'):'';
   const kwalSuffix=(op.formaat==='vr180')?('-'+(op.kwaliteit||'scherp')):'';
   const basis=op.formaat==='vr180'?'vogelvlucht-3d-vr180':(op.formaat==='hd2d'?'vogelvlucht-2d-fullhd':'vogelvlucht-3d-sbs');
   const naam=basis+kwalSuffix+snelSuffix+'.webm';
+  let blob=null;
+  if(op.encoder){
+    try{await op.encoder.flush();op.encoder.close();}catch(e){}
+    if(op.webmChunks&&op.webmChunks.length)blob=webmMux(op.webmChunks,op.W,op.H,OPNAME_FPS);
+  }else{
+    if(op.chunks&&op.chunks.length)blob=new Blob(op.chunks,{type:op.mime||'video/webm'});
+  }
+  if(!blob){alert('Opname mislukt: er is geen beeld opgenomen.');return;}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=naam;
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),10000);
@@ -339,7 +493,7 @@ function updateVliegMarkeringen(){if(!vliegMarkGroep){vliegMarkGroep=new THREE.G
 function vliegBeheerZet(aan){vliegBeheerAan=aan;if(!aan){const ac=document.getElementById('vliegActie');if(ac)ac.style.display='none';vliegSel=null;}updateVliegMarkeringen();}
 function vliegSchaalMarkers(){const cp=camera.position;for(const sp of vliegMarkSprites){const d=Math.max(1,Math.hypot(cp.x-sp.position.x,cp.y-sp.position.y,cp.z-sp.position.z));const s=d*0.05*(sp.userData.vliegIdx===vliegSel?1.3:1);sp.scale.set(s,s,1);}}
 function vliegSchaalLus(){requestAnimationFrame(vliegSchaalLus);if(vliegMarkGroep&&vliegMarkGroep.visible&&vliegMarkSprites.length)vliegSchaalMarkers();}
-function vliegMaakUI(){if(document.getElementById('vliegBeheer'))return;document.body.insertAdjacentHTML('beforeend','<div id="vliegBeheer" style="position:fixed;top:60px;right:10px;bottom:70px;width:320px;max-width:92vw;background:#fff;color:#111;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,.35);z-index:130;display:none;flex-direction:column;overflow:hidden;touch-action:pan-y"><div id="vliegBeheerKop" style="padding:10px 12px;background:#1565c0;color:#fff;font-weight:700;display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none"><span>🦅 Vogelvlucht beheren</span><span style="display:flex;gap:4px"><button id="vliegBeheerMini" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;line-height:1">—</button><button id="vliegBeheerX" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;line-height:1">×</button></span></div><div id="vliegAccountBar" style="padding:8px 12px;background:#eef3fb;border-bottom:1px solid #ddd;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex:0 0 auto"><span id="vliegAccountTekst">👤 Geen account</span><button id="vliegAccountBtn">🔑 Inloggen</button></div><div style="padding:10px 12px;font-size:13px;line-height:1.45;flex:0 1 auto;overflow-y:auto;max-height:38%;min-height:0;touch-action:pan-y;overscroll-behavior:contain">Sleep een genummerd rondje in het model om dat punt te verplaatsen (ook in bovenaanzicht). Klik een rondje aan om het te bewerken. Klik op een vluchtnummer (Punt N) in deze lijst om in normaal beeld 2,5 m vóór dat punt te gaan staan voor fijne afregeling — je kunt dan vrij rondkijken. Met <b>➕ Punt invoegen</b> klik je eerst in het model en kies je daarna tussen welke twee punten het nieuwe punt komt — de nummers schuiven automatisch op. Verwijderen kan via het rondje of in de lijst.<br>Per punt kies je de hoogte: <b>BG</b> = ooghoogte grond, <b>ET1</b> = ooghoogte 1e etage, <b>ET2</b> = boven de daken.<br>En de snelheid: <b>0,1x / 0,5x / 1x / 2x / 3x / 4x</b>. De ronding bij een richtingverandering hangt af van de snelheid: 0,1x = scherpste hoek, 4x = grootste ronding.<br>En de kijkhoek: <b>V (verticaal) 0–90°</b> omlaag — 0 is recht vooruit, 30/45 is 30/45° naar beneden. <b>H (horizontaal) −180–180°</b> — 0 is recht vooruit in de vliegrichting, + is naar rechts, − is naar links. Beide hoeken lopen langzaam over van punt naar punt.<br>🎥 <b>Opnemen</b>: kies het formaat (3D SBS, 3D VR180 of 2D Full HD) en de afspeelsnelheid (0,25× = extra langzaam, 2× = snel), klik op 🎥 Opnemen om de opname scherp te zetten — de knop wordt rood — en klik daarna op ▶ Opslaan + vliegen: dan wordt de vlucht opgenomen. Met Vliegen met nummers vlieg je gewoon live (controle), zonder op te nemen. De opname duurt langer dan de vlucht zelf, omdat elk beeldje apart wordt gerenderd; VR180 duurt het langst. <b>VR180-kwaliteit</b>: Scherp is veel scherper (kubus 2048, video 5120×2560, 50 Mbps) maar neemt langzamer op; Snel is de oude, snellere versie (kubus 1024, video 3840×1920). VR180 blijft altijd iets zachter dan SBS, omdat dezelfde pixels 180° moeten dekken in plaats van ~70° gezichtsveld.<br>De nummers zijn alleen zichtbaar in Beheer; een normale vogelvlucht vliegt zonder nummers. In normaal beeld zie je alleen de nummers die niet achter een muur of dak zitten; in bovenaanzicht zie je ze allemaal. In bovenaanzicht zoom je met de 🔍＋/🔍－-knoppen of met het scrollwiel op het model. Bij het openen staat het draaipunt in het centrum van het complex; met 🎯 Centreer zet je hem daar later weer neer. Met <b>📍 Punten</b> zet je de genummerde vluchtpunten aan of uit. Met <b>🔘 Bollen</b> zet je als beheerder de grote oranje bollen met rode ringen in het model aan of uit — uit betekent ook: niet zichtbaar en niet aanklikbaar. Die keuze blijft bewaard. Met <b>Vliegen met nummers</b> vlieg je de route mét nummers in beeld.<br>Sleep het paneel aan de blauwe balk om het te verplaatsen. Met <b>—</b> klap je het in; de kleine balk blijft bovenin.</div><div id="vliegLijst" style="flex:1 1 auto;overflow-y:auto;min-height:80px;padding:0 10px 10px;touch-action:pan-y;overscroll-behavior:contain"></div><div style="padding:10px;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid #ddd;flex:0 0 auto"><button id="vliegHier">📍 Punt hier toevoegen</button><button id="vliegInvoegBtn">➕ Punt invoegen</button><button id="vliegTopBtn">🗺️ Bovenaanzicht</button><button id="vliegTopZoomIn" style="display:none">🔍＋ Inzoomen</button><button id="vliegTopZoomUit" style="display:none">🔍－ Uitzoomen</button><button id="vliegTopCentreer" style="display:none">🎯 Centreer</button><button id="vliegMarkBtn">📍 Punten aan</button><button id="vliegBollenBtn">🔘 Bollen aan</button><button id="vliegJoyBtn">🕹 Joystick</button><button id="vliegOpslaan">💾 Opslaan</button><button id="vliegExport">📤 Exporteer route</button><button id="vliegImport">📥 Importeer route</button><button id="vliegVlieg">▶ Opslaan + vliegen</button><button id="vliegVliegNummers">▶ Vliegen met nummers</button><select id="vliegOpnameFormaat" title="Opnameformaat"><option value="sbs">3D SBS</option><option value="vr180">3D VR180</option><option value="hd2d">2D Full HD</option></select> Snelheid <select id="vliegOpnameSnelheid" title="Afspeelsnelheid van de opname"><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1">1×</option><option value="2">2×</option></select> VR180-kwaliteit <select id="vliegOpnameVR180Kwaliteit" title="Alleen voor VR180-opnames"><option value="scherp">Scherp</option><option value="snel">Snel</option></select><button id="vliegOpnemen">🎥 Opnemen (SBS 3D)</button></div></div><div id="vliegMini" style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:131;display:none;align-items:center;gap:6px;background:rgba(255,255,255,.95);border-radius:999px;padding:6px 8px;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap"><button id="vliegMiniHier">📍 Punt hier</button><button id="vliegMiniInvoeg">➕ Invoegen</button><button id="vliegMiniBeheren">✏️ Beheren</button><button id="vliegMiniTop">🗺️ Bovenaanzicht</button><button id="vliegMiniZoomIn" style="display:none">🔍＋</button><button id="vliegMiniZoomUit" style="display:none">🔍－</button><button id="vliegMiniCentreer" style="display:none">🎯</button><button id="vliegMiniMark">📍 Punten aan</button><button id="vliegMiniBollen">🔘 Bollen aan</button><button id="vliegMiniJoy">🕹 Joystick</button><button id="vliegMiniSluit" title="Toetsenbalk sluiten (terug via menu: Vogelvlucht beheren)">✖️</button></div><div id="vliegActie" style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:132;display:none;align-items:center;gap:6px;background:#fff;border:1px solid #9a3b2e;border-radius:999px;padding:6px 8px;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap"><b id="vliegActieTitel">Punt 1</b><button id="vliegActieBewerk">✏️ Bewerk</button><button id="vliegActieWeg">🗑 Verwijder</button><button id="vliegActieInvoeg">➕ Invoegen na</button><button id="vliegActieSluit">✖️</button></div><div id="vliegTussen" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:133;display:none;background:#fff;border-radius:12px;padding:14px;box-shadow:0 4px 24px rgba(0,0,0,.4);width:280px;max-width:92vw;color:#111"><b>Nieuw punt invoegen</b><div style="font-size:13px;margin:8px 0">Tussen punt <select id="vliegTussenVoor"></select> en punt <select id="vliegTussenNa"></select> plaatsen.</div><div style="display:flex;gap:6px"><button id="vliegTussenOk">➕ Invoegen</button><button id="vliegTussenNee" class="sec">Annuleren</button></div></div><div id="vliegInvoegHint" style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:132;display:none;align-items:center;gap:8px;background:#1d4ed8;color:#fff;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:600;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap">📍 Klik in het model om het nieuwe punt te plaatsen <button id="vliegInvoegStop" style="background:#fff;color:#1d4ed8;padding:4px 10px;font-size:12px">Annuleren</button></div><div id="vliegAccountDlg" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:134;display:none;background:#fff;border-radius:12px;padding:14px;box-shadow:0 4px 24px rgba(0,0,0,.4);width:290px;max-width:92vw;color:#111"><b>🔑 Account</b><div style="font-size:13px;margin:8px 0">Elk account bewaart zijn eigen vluchtroute en bollen-instelling. Log in om je instellingen onder je account op te slaan.</div>Accountnaam<br><input id="omAccNaam" type="text" autocomplete="username" style="width:100%;padding:8px;margin:4px 0 8px"><br>Code<br><input id="omAccCode" type="password" autocomplete="current-password" inputmode="numeric" style="width:100%;padding:8px;margin:4px 0 8px"><div style="display:flex;flex-wrap:wrap;gap:6px"><button id="omAccLogin">Inloggen</button><button id="omAccNieuw">Nieuw account</button><button id="omAccUit" class="sec">Uitloggen</button></div><div style="font-size:12px;color:#555;margin:10px 0 4px">Ander apparaat? Exporteer hier een code en importeer hem daar.</div><textarea id="omAccCodeVeld" rows="3" placeholder="Plak hier een accountcode om te importeren" style="width:100%;padding:6px;font-size:12px"></textarea><div style="display:flex;gap:6px;margin-top:6px"><button id="omAccExp">⬆ Exporteer</button><button id="omAccImp">⬇ Importeer</button><button id="omAccSluit" class="sec">Sluiten</button></div></div><div id="vliegExportDlg" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:134;display:none;background:#fff;border-radius:12px;padding:14px;box-shadow:0 4px 24px rgba(0,0,0,.4);width:290px;max-width:92vw;color:#111"><b>📤 Route exporteren / importeren</b><div style="font-size:13px;margin:8px 0">Dit is een reservekopie van je route, zoals hij nu in de lijst staat. Bewaar de code ergens (notitie, mail aan jezelf). Plak een bewaarde code terug om de route te herstellen. Inloggen is hiervoor niet nodig.</div><textarea id="vliegExportVeld" rows="4" placeholder="Hier staat de exportcode — of plak hier een bewaarde code om te importeren" style="width:100%;padding:6px;font-size:12px"></textarea><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><button id="vliegExportKopie">📋 Kopieer code</button><button id="vliegExportImp">⬇ Importeer</button><button id="vliegExportSluit" class="sec">Sluiten</button></div></div>');document.getElementById('vliegBeheerX').onclick=()=>{vliegBeheerGeopend=false;document.getElementById('vliegBeheer').style.display='none';const mn=document.getElementById('vliegMini');if(mn)mn.style.display='none';vliegMini=false;vliegBeheerZet(false);};document.getElementById('vliegAccountBtn').onclick=()=>{omAccountDlg(true);};document.getElementById('omAccLogin').onclick=()=>{omAccountLogin(false);};document.getElementById('omAccNieuw').onclick=()=>{omAccountLogin(true);};document.getElementById('omAccUit').onclick=()=>{omAccountUitloggen();};document.getElementById('omAccExp').onclick=()=>{omAccountExport();};document.getElementById('omAccImp').onclick=()=>{omAccountImport();};document.getElementById('omAccSluit').onclick=()=>{omAccountDlg(false);};{const pb0=document.getElementById('vliegBeheer');pb0.addEventListener('pointerdown',e=>{e.stopPropagation();});pb0.addEventListener('touchstart',e=>{e.stopPropagation();},{passive:true});pb0.addEventListener('touchmove',e=>{e.stopPropagation();},{passive:true});pb0.addEventListener('wheel',e=>{e.stopPropagation();},{passive:true});const dg=document.getElementById('vliegAccountDlg');if(dg){dg.addEventListener('pointerdown',e=>{e.stopPropagation();});dg.addEventListener('touchstart',e=>{e.stopPropagation();},{passive:true});dg.addEventListener('touchmove',e=>{e.stopPropagation();},{passive:true});dg.addEventListener('wheel',e=>{e.stopPropagation();},{passive:true});}const eg=document.getElementById('vliegExportDlg');if(eg){eg.addEventListener('pointerdown',e=>{e.stopPropagation();});eg.addEventListener('touchstart',e=>{e.stopPropagation();},{passive:true});eg.addEventListener('touchmove',e=>{e.stopPropagation();},{passive:true});eg.addEventListener('wheel',e=>{e.stopPropagation();},{passive:true});}}omAccountBar();document.getElementById('vliegBeheerMini').onclick=()=>{vliegMini=true;document.getElementById('vliegBeheer').style.display='none';document.getElementById('vliegMini').style.display='flex';};document.getElementById('vliegMiniBeheren').onclick=()=>{vliegMini=false;document.getElementById('vliegMini').style.display='none';document.getElementById('vliegBeheer').style.display='flex';renderVliegLijst();};document.getElementById('vliegMiniSluit').onclick=()=>{vliegMini=false;document.getElementById('vliegMini').style.display='none';};document.getElementById('vliegHier').onclick=()=>{vliegPuntHier();};document.getElementById('vliegMiniHier').onclick=()=>{vliegPuntHier();};document.getElementById('vliegInvoegBtn').onclick=()=>{vliegInvoegStart(null);};document.getElementById('vliegMiniInvoeg').onclick=()=>{vliegInvoegStart(null);};document.getElementById('vliegTopBtn').onclick=()=>{setTopView(!vogelTopView);};document.getElementById('vliegMiniTop').onclick=()=>{setTopView(!vogelTopView);};document.getElementById('vliegTopZoomIn').onclick=()=>{topZoom(true);};document.getElementById('vliegTopZoomUit').onclick=()=>{topZoom(false);};document.getElementById('vliegMiniZoomIn').onclick=()=>{topZoom(true);};document.getElementById('vliegMiniZoomUit').onclick=()=>{topZoom(false);};document.getElementById('vliegTopCentreer').onclick=()=>{topCentreer();};document.getElementById('vliegMiniCentreer').onclick=()=>{topCentreer();};
+function vliegMaakUI(){if(document.getElementById('vliegBeheer'))return;document.body.insertAdjacentHTML('beforeend','<div id="vliegBeheer" style="position:fixed;top:60px;right:10px;bottom:70px;width:320px;max-width:92vw;background:#fff;color:#111;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,.35);z-index:130;display:none;flex-direction:column;overflow:hidden;touch-action:pan-y"><div id="vliegBeheerKop" style="padding:10px 12px;background:#1565c0;color:#fff;font-weight:700;display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none"><span>🦅 Vogelvlucht beheren</span><span style="display:flex;gap:4px"><button id="vliegBeheerMini" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;line-height:1">—</button><button id="vliegBeheerX" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;line-height:1">×</button></span></div><div id="vliegAccountBar" style="padding:8px 12px;background:#eef3fb;border-bottom:1px solid #ddd;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex:0 0 auto"><span id="vliegAccountTekst">👤 Geen account</span><button id="vliegAccountBtn">🔑 Inloggen</button></div><div style="padding:10px 12px;font-size:13px;line-height:1.45;flex:0 1 auto;overflow-y:auto;max-height:38%;min-height:0;touch-action:pan-y;overscroll-behavior:contain">Sleep een genummerd rondje in het model om dat punt te verplaatsen (ook in bovenaanzicht). Klik een rondje aan om het te bewerken. Klik op een vluchtnummer (Punt N) in deze lijst om in normaal beeld 2,5 m vóór dat punt te gaan staan voor fijne afregeling — je kunt dan vrij rondkijken. Met <b>➕ Punt invoegen</b> klik je eerst in het model en kies je daarna tussen welke twee punten het nieuwe punt komt — de nummers schuiven automatisch op. Verwijderen kan via het rondje of in de lijst.<br>Per punt kies je de hoogte: <b>BG</b> = ooghoogte grond, <b>ET1</b> = ooghoogte 1e etage, <b>ET2</b> = boven de daken.<br>En de snelheid: <b>0,1x / 0,5x / 1x / 2x / 3x / 4x</b>. De ronding bij een richtingverandering hangt af van de snelheid: 0,1x = scherpste hoek, 4x = grootste ronding.<br>En de kijkhoek: <b>V (verticaal) 0–90°</b> omlaag — 0 is recht vooruit, 30/45 is 30/45° naar beneden. <b>H (horizontaal) −180–180°</b> — 0 is recht vooruit in de vliegrichting, + is naar rechts, − is naar links. Beide hoeken lopen langzaam over van punt naar punt.<br>🎥 <b>Opnemen</b>: kies het formaat (3D SBS, 3D VR180 of 2D Full HD) en de afspeelsnelheid (0,25× = extra langzaam, 2× = snel), klik op 🎥 Opnemen om de opname scherp te zetten — de knop wordt rood — en klik daarna op ▶ Opslaan + vliegen: dan wordt de vlucht opgenomen. Met Vliegen met nummers vlieg je gewoon live (controle), zonder op te nemen. De opname duurt langer dan de vlucht zelf, omdat elk beeldje apart wordt gerenderd; VR180 duurt het langst. <b>VR180-kwaliteit</b>: Scherp is veel scherper (kubus 2048, video 5120×2560, 50 Mbps) maar neemt langzamer op; Snel is de oude, snellere versie (kubus 1024, video 3840×1920). VR180 blijft altijd iets zachter dan SBS, omdat dezelfde pixels 180° moeten dekken in plaats van ~70° gezichtsveld. De opname krijgt exacte 30 fps-tijdstempels, zodat de snelheid in alle formaten klopt — ook als VR180 langzamer rendert dan realtime.<br>De nummers zijn alleen zichtbaar in Beheer; een normale vogelvlucht vliegt zonder nummers. In normaal beeld zie je alleen de nummers die niet achter een muur of dak zitten; in bovenaanzicht zie je ze allemaal. In bovenaanzicht zoom je met de 🔍＋/🔍－-knoppen of met het scrollwiel op het model. Bij het openen staat het draaipunt in het centrum van het complex; met 🎯 Centreer zet je hem daar later weer neer. Met <b>📍 Punten</b> zet je de genummerde vluchtpunten aan of uit. Met <b>🔘 Bollen</b> zet je als beheerder de grote oranje bollen met rode ringen in het model aan of uit — uit betekent ook: niet zichtbaar en niet aanklikbaar. Die keuze blijft bewaard. Met <b>Vliegen met nummers</b> vlieg je de route mét nummers in beeld.<br>Sleep het paneel aan de blauwe balk om het te verplaatsen. Met <b>—</b> klap je het in; de kleine balk blijft bovenin.</div><div id="vliegLijst" style="flex:1 1 auto;overflow-y:auto;min-height:80px;padding:0 10px 10px;touch-action:pan-y;overscroll-behavior:contain"></div><div style="padding:10px;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid #ddd;flex:0 0 auto"><button id="vliegHier">📍 Punt hier toevoegen</button><button id="vliegInvoegBtn">➕ Punt invoegen</button><button id="vliegTopBtn">🗺️ Bovenaanzicht</button><button id="vliegTopZoomIn" style="display:none">🔍＋ Inzoomen</button><button id="vliegTopZoomUit" style="display:none">🔍－ Uitzoomen</button><button id="vliegTopCentreer" style="display:none">🎯 Centreer</button><button id="vliegMarkBtn">📍 Punten aan</button><button id="vliegBollenBtn">🔘 Bollen aan</button><button id="vliegJoyBtn">🕹 Joystick</button><button id="vliegOpslaan">💾 Opslaan</button><button id="vliegExport">📤 Exporteer route</button><button id="vliegImport">📥 Importeer route</button><button id="vliegVlieg">▶ Opslaan + vliegen</button><button id="vliegVliegNummers">▶ Vliegen met nummers</button><select id="vliegOpnameFormaat" title="Opnameformaat"><option value="sbs">3D SBS</option><option value="vr180">3D VR180</option><option value="hd2d">2D Full HD</option></select> Snelheid <select id="vliegOpnameSnelheid" title="Afspeelsnelheid van de opname"><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1">1×</option><option value="2">2×</option></select> VR180-kwaliteit <select id="vliegOpnameVR180Kwaliteit" title="Alleen voor VR180-opnames"><option value="scherp">Scherp</option><option value="snel">Snel</option></select><button id="vliegOpnemen">🎥 Opnemen (SBS 3D)</button></div></div><div id="vliegMini" style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:131;display:none;align-items:center;gap:6px;background:rgba(255,255,255,.95);border-radius:999px;padding:6px 8px;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap"><button id="vliegMiniHier">📍 Punt hier</button><button id="vliegMiniInvoeg">➕ Invoegen</button><button id="vliegMiniBeheren">✏️ Beheren</button><button id="vliegMiniTop">🗺️ Bovenaanzicht</button><button id="vliegMiniZoomIn" style="display:none">🔍＋</button><button id="vliegMiniZoomUit" style="display:none">🔍－</button><button id="vliegMiniCentreer" style="display:none">🎯</button><button id="vliegMiniMark">📍 Punten aan</button><button id="vliegMiniBollen">🔘 Bollen aan</button><button id="vliegMiniJoy">🕹 Joystick</button><button id="vliegMiniSluit" title="Toetsenbalk sluiten (terug via menu: Vogelvlucht beheren)">✖️</button></div><div id="vliegActie" style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:132;display:none;align-items:center;gap:6px;background:#fff;border:1px solid #9a3b2e;border-radius:999px;padding:6px 8px;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap"><b id="vliegActieTitel">Punt 1</b><button id="vliegActieBewerk">✏️ Bewerk</button><button id="vliegActieWeg">🗑 Verwijder</button><button id="vliegActieInvoeg">➕ Invoegen na</button><button id="vliegActieSluit">✖️</button></div><div id="vliegTussen" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:133;display:none;background:#fff;border-radius:12px;padding:14px;box-shadow:0 4px 24px rgba(0,0,0,.4);width:280px;max-width:92vw;color:#111"><b>Nieuw punt invoegen</b><div style="font-size:13px;margin:8px 0">Tussen punt <select id="vliegTussenVoor"></select> en punt <select id="vliegTussenNa"></select> plaatsen.</div><div style="display:flex;gap:6px"><button id="vliegTussenOk">➕ Invoegen</button><button id="vliegTussenNee" class="sec">Annuleren</button></div></div><div id="vliegInvoegHint" style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:132;display:none;align-items:center;gap:8px;background:#1d4ed8;color:#fff;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:600;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap">📍 Klik in het model om het nieuwe punt te plaatsen <button id="vliegInvoegStop" style="background:#fff;color:#1d4ed8;padding:4px 10px;font-size:12px">Annuleren</button></div><div id="vliegAccountDlg" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:134;display:none;background:#fff;border-radius:12px;padding:14px;box-shadow:0 4px 24px rgba(0,0,0,.4);width:290px;max-width:92vw;color:#111"><b>🔑 Account</b><div style="font-size:13px;margin:8px 0">Elk account bewaart zijn eigen vluchtroute en bollen-instelling. Log in om je instellingen onder je account op te slaan.</div>Accountnaam<br><input id="omAccNaam" type="text" autocomplete="username" style="width:100%;padding:8px;margin:4px 0 8px"><br>Code<br><input id="omAccCode" type="password" autocomplete="current-password" inputmode="numeric" style="width:100%;padding:8px;margin:4px 0 8px"><div style="display:flex;flex-wrap:wrap;gap:6px"><button id="omAccLogin">Inloggen</button><button id="omAccNieuw">Nieuw account</button><button id="omAccUit" class="sec">Uitloggen</button></div><div style="font-size:12px;color:#555;margin:10px 0 4px">Ander apparaat? Exporteer hier een code en importeer hem daar.</div><textarea id="omAccCodeVeld" rows="3" placeholder="Plak hier een accountcode om te importeren" style="width:100%;padding:6px;font-size:12px"></textarea><div style="display:flex;gap:6px;margin-top:6px"><button id="omAccExp">⬆ Exporteer</button><button id="omAccImp">⬇ Importeer</button><button id="omAccSluit" class="sec">Sluiten</button></div></div><div id="vliegExportDlg" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:134;display:none;background:#fff;border-radius:12px;padding:14px;box-shadow:0 4px 24px rgba(0,0,0,.4);width:290px;max-width:92vw;color:#111"><b>📤 Route exporteren / importeren</b><div style="font-size:13px;margin:8px 0">Dit is een reservekopie van je route, zoals hij nu in de lijst staat. Bewaar de code ergens (notitie, mail aan jezelf). Plak een bewaarde code terug om de route te herstellen. Inloggen is hiervoor niet nodig.</div><textarea id="vliegExportVeld" rows="4" placeholder="Hier staat de exportcode — of plak hier een bewaarde code om te importeren" style="width:100%;padding:6px;font-size:12px"></textarea><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><button id="vliegExportKopie">📋 Kopieer code</button><button id="vliegExportImp">⬇ Importeer</button><button id="vliegExportSluit" class="sec">Sluiten</button></div></div>');document.getElementById('vliegBeheerX').onclick=()=>{vliegBeheerGeopend=false;document.getElementById('vliegBeheer').style.display='none';const mn=document.getElementById('vliegMini');if(mn)mn.style.display='none';vliegMini=false;vliegBeheerZet(false);};document.getElementById('vliegAccountBtn').onclick=()=>{omAccountDlg(true);};document.getElementById('omAccLogin').onclick=()=>{omAccountLogin(false);};document.getElementById('omAccNieuw').onclick=()=>{omAccountLogin(true);};document.getElementById('omAccUit').onclick=()=>{omAccountUitloggen();};document.getElementById('omAccExp').onclick=()=>{omAccountExport();};document.getElementById('omAccImp').onclick=()=>{omAccountImport();};document.getElementById('omAccSluit').onclick=()=>{omAccountDlg(false);};{const pb0=document.getElementById('vliegBeheer');pb0.addEventListener('pointerdown',e=>{e.stopPropagation();});pb0.addEventListener('touchstart',e=>{e.stopPropagation();},{passive:true});pb0.addEventListener('touchmove',e=>{e.stopPropagation();},{passive:true});pb0.addEventListener('wheel',e=>{e.stopPropagation();},{passive:true});const dg=document.getElementById('vliegAccountDlg');if(dg){dg.addEventListener('pointerdown',e=>{e.stopPropagation();});dg.addEventListener('touchstart',e=>{e.stopPropagation();},{passive:true});dg.addEventListener('touchmove',e=>{e.stopPropagation();},{passive:true});dg.addEventListener('wheel',e=>{e.stopPropagation();},{passive:true});}const eg=document.getElementById('vliegExportDlg');if(eg){eg.addEventListener('pointerdown',e=>{e.stopPropagation();});eg.addEventListener('touchstart',e=>{e.stopPropagation();},{passive:true});eg.addEventListener('touchmove',e=>{e.stopPropagation();},{passive:true});eg.addEventListener('wheel',e=>{e.stopPropagation();},{passive:true});}}omAccountBar();document.getElementById('vliegBeheerMini').onclick=()=>{vliegMini=true;document.getElementById('vliegBeheer').style.display='none';document.getElementById('vliegMini').style.display='flex';};document.getElementById('vliegMiniBeheren').onclick=()=>{vliegMini=false;document.getElementById('vliegMini').style.display='none';document.getElementById('vliegBeheer').style.display='flex';renderVliegLijst();};document.getElementById('vliegMiniSluit').onclick=()=>{vliegMini=false;document.getElementById('vliegMini').style.display='none';};document.getElementById('vliegHier').onclick=()=>{vliegPuntHier();};document.getElementById('vliegMiniHier').onclick=()=>{vliegPuntHier();};document.getElementById('vliegInvoegBtn').onclick=()=>{vliegInvoegStart(null);};document.getElementById('vliegMiniInvoeg').onclick=()=>{vliegInvoegStart(null);};document.getElementById('vliegTopBtn').onclick=()=>{setTopView(!vogelTopView);};document.getElementById('vliegMiniTop').onclick=()=>{setTopView(!vogelTopView);};document.getElementById('vliegTopZoomIn').onclick=()=>{topZoom(true);};document.getElementById('vliegTopZoomUit').onclick=()=>{topZoom(false);};document.getElementById('vliegMiniZoomIn').onclick=()=>{topZoom(true);};document.getElementById('vliegMiniZoomUit').onclick=()=>{topZoom(false);};document.getElementById('vliegTopCentreer').onclick=()=>{topCentreer();};document.getElementById('vliegMiniCentreer').onclick=()=>{topCentreer();};
 window.addEventListener('wheel',e=>{if(!vogelTopView)return;if(!window.renderer||e.target!==window.renderer.domElement)return;e.preventDefault();topZoom(e.deltaY<0);},{passive:false});document.getElementById('vliegMarkBtn').onclick=()=>{vliegMarkToggle();};document.getElementById('vliegMiniMark').onclick=()=>{vliegMarkToggle();};document.getElementById('vliegBollenBtn').onclick=()=>{vliegBollenToggle();};document.getElementById('vliegMiniBollen').onclick=()=>{vliegBollenToggle();};if(!vliegBollenAan){const bb=document.getElementById('vliegBollenBtn');if(bb)bb.textContent='🔘 Bollen uit';const mb=document.getElementById('vliegMiniBollen');if(mb)mb.textContent='🔘 Bollen uit';}document.getElementById('vliegJoyBtn').onclick=()=>{vliegJoyToggle();};document.getElementById('vliegMiniJoy').onclick=()=>{vliegJoyToggle();};document.getElementById('vliegActieBewerk').onclick=()=>{if(vliegSel!==null)vliegBewerk(vliegSel);};document.getElementById('vliegActieWeg').onclick=()=>{if(vliegSel!==null)vliegPuntVerwijder(vliegSel);};document.getElementById('vliegActieInvoeg').onclick=()=>{if(vliegSel!==null)vliegInvoegStart({vorige:vliegSel,volgende:vliegSel+1});};document.getElementById('vliegActieSluit').onclick=()=>{const ac=document.getElementById('vliegActie');if(ac)ac.style.display='none';vliegSel=null;updateVliegMarkeringen();};document.getElementById('vliegTussenOk').onclick=()=>{vliegInvoegBevestig();};document.getElementById('vliegTussenNee').onclick=()=>{vliegInvoegStop();};document.getElementById('vliegInvoegStop').onclick=()=>{vliegInvoegStop();};document.getElementById('vliegOpslaan').onclick=(e)=>{vliegOpslaan();const b=e.target;b.textContent='✓ Opgeslagen';setTimeout(()=>{b.textContent='💾 Opslaan';},1500);};document.getElementById('vliegVlieg').onclick=()=>{if(vliegOpnameGewapend){setMenuActief('mVlieg');startVliegOpname();return;}vliegOpslaan();document.getElementById('vliegBeheer').style.display='none';setMenuActief('mVlieg');startVlucht();};document.getElementById('vliegVliegNummers').onclick=()=>{vliegOpslaan();document.getElementById('vliegBeheer').style.display='none';startVlucht(true);};document.getElementById('vliegOpnemen').onclick=()=>{vliegOpnameWapen();};const vliegFormaatSel=document.getElementById('vliegOpnameFormaat');if(vliegFormaatSel){vliegFormaatSel.value=vliegOpnameFormaat;vliegFormaatSel.onchange=()=>{vliegOpnameFormaat=vliegFormaatSel.value;vliegOpnameKnopUpdate();};}const vliegSnelSel=document.getElementById('vliegOpnameSnelheid');if(vliegSnelSel){vliegSnelSel.value=String(vliegOpnameSnelheid);vliegSnelSel.onchange=()=>{vliegOpnameSnelheid=+vliegSnelSel.value;};}const vliegKwSel=document.getElementById('vliegOpnameVR180Kwaliteit');if(vliegKwSel){vliegKwSel.value=vliegOpnameVR180Kwaliteit;vliegKwSel.onchange=()=>{vliegOpnameVR180Kwaliteit=vliegKwSel.value;};}vliegOpnameKnopUpdate();document.getElementById('vliegExport').onclick=()=>{vliegZorgEdit();const data={punten:editPunten.map(p=>[+p[0],+p[1],+p[2]||0,+p[3]||1,+p[4]||0])};const code=btoa(unescape(encodeURIComponent(JSON.stringify(data))));const v=document.getElementById('vliegExportVeld');if(v)v.value=code;const d=document.getElementById('vliegExportDlg');if(d)d.style.display='block';if(navigator.clipboard)navigator.clipboard.writeText(code).catch(()=>{});};document.getElementById('vliegImport').onclick=()=>{const v=document.getElementById('vliegExportVeld');if(v)v.value='';const d=document.getElementById('vliegExportDlg');if(d)d.style.display='block';};document.getElementById('vliegExportKopie').onclick=()=>{const v=document.getElementById('vliegExportVeld');if(v&&v.value){if(navigator.clipboard)navigator.clipboard.writeText(v.value).catch(()=>{});v.select();alert('Code gekopieerd. Bewaar hem ergens (notitie, mail).');}else{alert('Druk eerst op 📤 Exporteer route om een code te maken.');}};document.getElementById('vliegExportImp').onclick=()=>{const v=document.getElementById('vliegExportVeld');const code=(v.value||'').trim();if(!code){alert('Plak eerst een routecode in het veld.');return;}try{const data=JSON.parse(decodeURIComponent(escape(atob(code))));if(!data.punten||!data.punten.length)throw new Error('x');editPunten=data.punten.map(p=>p.slice());vliegOpslaan();renderVliegLijst();const d=document.getElementById('vliegExportDlg');if(d)d.style.display='none';alert('Route geïmporteerd.');}catch(e){alert('Deze code is niet geldig.');}};document.getElementById('vliegExportSluit').onclick=()=>{const d=document.getElementById('vliegExportDlg');if(d)d.style.display='none';};const kop=document.getElementById('vliegBeheerKop');kop.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const pb=document.getElementById('vliegBeheer');const r=pb.getBoundingClientRect();vliegPanelSleep={dx:e.clientX-r.left,dy:e.clientY-r.top};pb.style.left=r.left+'px';pb.style.top=r.top+'px';pb.style.height=r.height+'px';pb.style.right='auto';pb.style.bottom='auto';e.preventDefault();});window.addEventListener('pointermove',e=>{if(!vliegPanelSleep)return;const pb=document.getElementById('vliegBeheer');const w=pb.offsetWidth,h=pb.offsetHeight;pb.style.left=Math.max(0,Math.min(innerWidth-w,e.clientX-vliegPanelSleep.dx))+'px';pb.style.top=Math.max(48,Math.min(innerHeight-h,e.clientY-vliegPanelSleep.dy))+'px';});window.addEventListener('pointerup',()=>{vliegPanelSleep=null;});}
 function openVliegBeheer(){vliegBeheerGeopend=true;vliegZorgEdit();vliegMaakUI();vliegBeheerZet(true);vliegMini=false;const mn=document.getElementById('vliegMini');if(mn)mn.style.display='none';document.getElementById('vliegBeheer').style.display='flex';omAccountBar();renderVliegLijst();}
 setTimeout(()=>{if(!vliegBeheerGeopend){const pb=document.getElementById('vliegBeheer');if(pb)pb.style.display='none';const mn=document.getElementById('vliegMini');if(mn)mn.style.display='none';}},50);
