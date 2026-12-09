@@ -978,6 +978,27 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     var c=tmp.getContext('2d'); c.translate(canvas.width, 0); c.scale(-1, 1); c.drawImage(canvas, 0, 0);
     var d=canvas.getContext('2d'); d.clearRect(0, 0, canvas.width, canvas.height); d.drawImage(tmp, 0, 0);
   }
+  // XMP spherical metadata, zodat YouTube/Facebook/Google Foto's/VR-viewers
+  // het bestand automatisch als VR180/VR360 herkennen (zonder metadata zien
+  // veel viewers hem als platte foto of als gewone 2D-360°).
+  function maakXMP(stereoMode, fullW, fullH, cropW, cropH, cropL, cropT){
+    return '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/"><GPano:ProjectionType>equirectangular</GPano:ProjectionType><GPano:UsePanoramaViewer>True</GPano:UsePanoramaViewer><GPano:CaptureSoftware>Hoofdgebouw Ommerschans 1895</GPano:CaptureSoftware><GPano:PoseHeadingDegrees>0</GPano:PoseHeadingDegrees><GPano:CroppedAreaImageWidthPixels>'+cropW+'</GPano:CroppedAreaImageWidthPixels><GPano:CroppedAreaImageHeightPixels>'+cropH+'</GPano:CroppedAreaImageHeightPixels><GPano:FullPanoWidthPixels>'+fullW+'</GPano:FullPanoWidthPixels><GPano:FullPanoHeightPixels>'+fullH+'</GPano:FullPanoHeightPixels><GPano:CroppedAreaLeftPixels>'+cropL+'</GPano:CroppedAreaLeftPixels><GPano:CroppedAreaTopPixels>'+cropT+'</GPano:CroppedAreaTopPixels><GPano:StereoMode>'+stereoMode+'</GPano:StereoMode></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>';
+  }
+  function voegXMPToe(dataURL, xmp){
+    var bin=atob(dataURL.split(',')[1]);
+    var bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    var packet='http://ns.adobe.com/xap/1.0/\0'+xmp;
+    var pbytes=new Uint8Array(packet.length);
+    for(var i=0;i<packet.length;i++) pbytes[i]=packet.charCodeAt(i)&0xff;
+    var segLen=pbytes.length+2;
+    var out=new Uint8Array(2+2+2+pbytes.length+bytes.length-2);
+    out[0]=0xFF; out[1]=0xD8; out[2]=0xFF; out[3]=0xE1;
+    out[4]=(segLen>>8)&0xFF; out[5]=segLen&0xFF;
+    out.set(pbytes, 6);
+    out.set(bytes.subarray(2), 6+pbytes.length);
+    return URL.createObjectURL(new Blob([out], {type:'image/jpeg'}));
+  }
   function maak360(camPos, kw){
     var THREE=window.THREE, scene=window.scene, renderer=window.renderer;
     if(!THREE || !scene || !renderer) return;
@@ -1164,6 +1185,8 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
   // --- VR180: side-by-side half-equirect, per oog 180° x 180°, 4K per oog ---
   // Elke ooghelft is een vierkante half-equirect (180° breed, 180° hoog).
   // De VR180-metadata zit er al in, zodat viewers hem automatisch als VR180 herkennen.
+  // LET OP: de ooghelften worden NIET gespiegeld — de VR180-viewer verwacht ze zo
+  // (beeld-links = wereld-links). Spiegelen zette de VR180 verkeerd om en keerde de diepte om.
   function maakStereo180(camPos, kw){
     var THREE=window.THREE, scene=window.scene, renderer=window.renderer;
     if(!THREE || !scene || !renderer) return;
@@ -1191,10 +1214,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
                     fwd.y*cosP*cosT + rgt.y*sinP*cosT + upv.y*sinT,
                     fwd.z*cosP*cosT + rgt.z*sinP*cosT + upv.z*sinT];
           }, scene, renderer, THREE, kw);
-          // Elke ooghelft spiegelen, net als bij de 360°-foto's (zelfde viewer-conventie)
-          var gesp=document.createElement('canvas'); gesp.width=oogW; gesp.height=oogW;
-          var gc=gesp.getContext('2d'); gc.translate(oogW, 0); gc.scale(-1, 1); gc.drawImage(oog, 0, 0);
-          ctx.drawImage(gesp, oogIdx*oogW, 0);
+          ctx.drawImage(oog, oogIdx*oogW, 0);
         });
       } finally { toonFotoRommel(verborgen); }
     });
@@ -1203,27 +1223,6 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
       'vr180-foto-ommerschans-', maakXMP('left-right', oogW*4, oogW, oogW*2, oogW, oogW, 0));
   }
 
-  // XMP spherical metadata, zodat YouTube/Facebook/Google Foto's/VR-viewers
-  // het bestand automatisch als VR180/VR360 herkennen (zonder metadata zien
-  // veel viewers hem als platte foto of als gewone 2D-360°).
-  function maakXMP(stereoMode, fullW, fullH, cropW, cropH, cropL, cropT){
-    return '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/"><GPano:ProjectionType>equirectangular</GPano:ProjectionType><GPano:UsePanoramaViewer>True</GPano:UsePanoramaViewer><GPano:CaptureSoftware>Hoofdgebouw Ommerschans 1895</GPano:CaptureSoftware><GPano:PoseHeadingDegrees>0</GPano:PoseHeadingDegrees><GPano:CroppedAreaImageWidthPixels>'+cropW+'</GPano:CroppedAreaImageWidthPixels><GPano:CroppedAreaImageHeightPixels>'+cropH+'</GPano:CroppedAreaImageHeightPixels><GPano:FullPanoWidthPixels>'+fullW+'</GPano:FullPanoWidthPixels><GPano:FullPanoHeightPixels>'+fullH+'</GPano:FullPanoHeightPixels><GPano:CroppedAreaLeftPixels>'+cropL+'</GPano:CroppedAreaLeftPixels><GPano:CroppedAreaTopPixels>'+cropT+'</GPano:CroppedAreaTopPixels><GPano:StereoMode>'+stereoMode+'</GPano:StereoMode></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>';
-  }
-  function voegXMPToe(dataURL, xmp){
-    var bin=atob(dataURL.split(',')[1]);
-    var bytes=new Uint8Array(bin.length);
-    for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-    var packet='http://ns.adobe.com/xap/1.0/\0'+xmp;
-    var pbytes=new Uint8Array(packet.length);
-    for(var i=0;i<packet.length;i++) pbytes[i]=packet.charCodeAt(i)&0xff;
-    var segLen=pbytes.length+2;
-    var out=new Uint8Array(2+2+2+pbytes.length+bytes.length-2);
-    out[0]=0xFF; out[1]=0xD8; out[2]=0xFF; out[3]=0xE1;
-    out[4]=(segLen>>8)&0xFF; out[5]=segLen&0xFF;
-    out.set(pbytes, 6);
-    out.set(bytes.subarray(2), 6+pbytes.length);
-    return URL.createObjectURL(new Blob([out], {type:'image/jpeg'}));
-  }
   function toonResultaat(canvas, tekst, naamPrefix, xmp){
     var naam=naamPrefix+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.jpg';
     var url;
