@@ -57,9 +57,6 @@ canvas{display:block;touch-action:none}
 #overCtrl{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:12;display:none;gap:6px;align-items:center;background:#ffffffe8;border:1px solid #d8cdb4;border-radius:999px;padding:6px 8px;box-shadow:0 2px 10px #0003;font-size:12px}
 #overCtrl button{width:38px;height:38px;border-radius:50%;font-size:18px;padding:0}
 #overCtrl .hint{color:#555;max-width:150px;line-height:1.2}
-body.joystick-uit #joy{display:none !important}
-body.vogel-fullscreen #pwaHeader,body.vogel-fullscreen #menu,body.vogel-fullscreen #top,body.vogel-fullscreen #panel,body.vogel-fullscreen #ruimtes,body.vogel-fullscreen #sens,body.vogel-fullscreen #joy,body.vogel-fullscreen #overCtrl,body.vogel-fullscreen #tourNav,body.vogel-fullscreen #beheer,body.vogel-fullscreen #vliegBeheer,body.vogel-fullscreen #pickBanner,body.vogel-fullscreen #laden,body.vogel-fullscreen #vliegStop,body.vogel-fullscreen #vliegProgress,body.vogel-fullscreen #vliegMini,body.vogel-fullscreen #vliegActie,body.vogel-fullscreen #vliegOpgeslagen,body.vogel-fullscreen #vliegAccountDlg,body.vogel-fullscreen #vliegExportDlg{display:none !important}
-body.vogel-fullscreen{overflow:hidden}
 #joy,#sens,#overCtrl,#tourNav{transition:opacity .4s}
 body.controls-hidden #joy,body.controls-hidden #sens,body.controls-hidden #overCtrl,body.controls-hidden #tourNav{opacity:0;pointer-events:none}
 #ruimtes .zoekrij{display:flex;gap:6px;align-items:center}
@@ -244,7 +241,7 @@ try{
   g.scene.traverse(o=>{if(o.name==='Interieur')interieur=o;if(!o.isMesh)return;const mat=(o.material&&o.material.name)||'';if(mat==='glas')return;if(mat==='deur')return;vloerMeshes.push(o);botsMeshes.push(o);});
   g.scene.traverse(o=>{const x=o.userData;if(!x||x.type!=='deur')return;const blad=new THREE.Vector2(x.blad_richting[0],x.blad_richting[2]);const open=new THREE.Vector2(x.open_naar[0],x.open_naar[2]);const teken=(blad.y*open.x-blad.x*open.y)>0?1:-1;const midden=new THREE.Vector2(-(x.scharnier[0]+blad.x*x.breedte/2),-(x.scharnier[2]+blad.y*x.breedte/2));deuren.push({node:o,midden,teken,open:0,target:0});});
 // WC-deuren (Privaat): 3 vaste bladen in 1 mesh — splitsen in 3 scharnierende deurtjes + vaste tussenstijlen
-g.scene.traverse(o=>{if(o.name!=='Binnenplein_Privaat_Deuren')return;if(!o.geometry)return;const src=o.geometry,mat=o.material,parent=o.parent;const posA=src.attributes.position,ia=src.index.array;const ranges=[[7.0,7.8],[8.14,8.94],[9.28,10.08]];const groups=ranges.map(()=>[]),rest=[];for(let i=0;i<ia.length;i+=3){const cx=(posA.getX(ia[i])+posA.getX(ia[i+1])+posA.getX(ia[i+2]))/3;const li=ranges.findIndex(r=>cx>=r[0]&&cx<=r[1]);(li>=0?groups[li]:rest).push(ia[i],ia[i+1],ia[i+2]);}
+g.scene.traverse(o=>{if(o.name!=='Binnenplein_Privaat_Deuren')return;const src=o.geometry,mat=o.material,parent=o.parent;const posA=src.attributes.position,ia=src.index.array;const ranges=[[7.0,7.8],[8.14,8.94],[9.28,10.08]];const groups=ranges.map(()=>[]),rest=[];for(let i=0;i<ia.length;i+=3){const cx=(posA.getX(ia[i])+posA.getX(ia[i+1])+posA.getX(ia[i+2]))/3;const li=ranges.findIndex(r=>cx>=r[0]&&cx<=r[1]);(li>=0?groups[li]:rest).push(ia[i],ia[i+1],ia[i+2]);}
 function buildMesh(tris){const g2=new THREE.BufferGeometry();for(const k in src.attributes)g2.setAttribute(k,src.attributes[k].clone());g2.setIndex(tris);return new THREE.Mesh(g2,mat);}
 if(rest.length)parent.add(buildMesh(rest));
 groups.forEach(tris=>{if(!tris.length)return;let hx=1e9,zs=0,n=0,mx=0;const seen=new Set(tris);seen.forEach(v=>{const x=posA.getX(v),z=posA.getZ(v);if(x<hx)hx=x;zs+=z;n++;mx+=x;});const hz=zs/Math.max(n,1);const mesh=buildMesh(tris);mesh.position.set(-hx,0,-hz);const pivot=new THREE.Group();pivot.position.set(hx,0,hz);pivot.add(mesh);parent.add(pivot);deuren.push({node:pivot,midden:new THREE.Vector2(-(mx/Math.max(n,1)),-hz),teken:-1,open:0,target:0});});
@@ -647,109 +644,6 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     }
     tekenBollenKnop();
   }
-  var JOY_KEY='ommerschans_joystick';
-  function joystickAan(){ return localStorage.getItem(JOY_KEY)!=='uit'; }
-  function pasJoystickToe(){
-    var aan=joystickAan();
-    document.body.classList.toggle('joystick-uit', !aan);
-    try{
-      var vjb=document.getElementById('vliegJoyBtn');
-      if(vjb){
-        var forceAan=(vjb.textContent.indexOf('aan')!==-1);
-        if(aan && !forceAan) vjb.click();
-        else if(!aan && forceAan) vjb.click();
-      }
-    }catch(e){}
-    var joy=document.getElementById('joy');
-    if(joy && !document.body.classList.contains('vogel-fullscreen')){
-      if(!aan) joy.style.display='none';
-      else if(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) joy.style.display='block';
-    }
-    tekenJoystickKnop();
-  }
-  function tekenJoystickKnop(){
-    var knop=document.getElementById('menuJoystick');
-    if(knop) knop.textContent = joystickAan() ? '🕹 Joystick: aan' : '🕹 Joystick: uit';
-  }
-  function bouwJoystickKnop(){
-    var menu=document.getElementById('menu'); if(!menu) return;
-    var knop=document.getElementById('menuJoystick');
-    if(!knop){
-      knop=document.createElement('button');
-      knop.id='menuJoystick';
-      knop.onclick=function(){ localStorage.setItem(JOY_KEY, joystickAan() ? 'uit' : 'aan'); pasJoystickToe(); };
-      var bollen=document.getElementById('menuBollen');
-      if(bollen) menu.insertBefore(knop, bollen.nextSibling);
-      else menu.appendChild(knop);
-    }
-    pasJoystickToe();
-  }
-  var vogelFullscreenTimer=null, vogelFullscreenGestart=false, vogelFullscreenStoppen=false;
-  function startVogelvluchtFullscreen(){
-    if(document.body.classList.contains('vogel-fullscreen')) return;
-    vogelFullscreenStoppen=false; vogelFullscreenGestart=false;
-    try{ if(typeof sluitMenu==='function') sluitMenu(); }catch(e){}
-    try{ if(typeof setMenuActief==='function') setMenuActief('mVlieg'); }catch(e){}
-    var menu=document.getElementById('menu'); if(menu) menu.style.display='none';
-    document.body.classList.add('vogel-fullscreen');
-    try{
-      if(document.documentElement.requestFullscreen && !document.fullscreenElement)
-        document.documentElement.requestFullscreen();
-    }catch(e){}
-    var mv=document.getElementById('mVlieg');
-    if(mv) mv.click();
-    else {
-      var vv=document.getElementById('vliegVlieg');
-      if(vv) vv.click();
-    }
-    vogelFullscreenGestart=true;
-    if(vogelFullscreenTimer) clearInterval(vogelFullscreenTimer);
-    vogelFullscreenTimer=setInterval(function(){
-      if(!document.body.classList.contains('vogel-fullscreen')) return;
-      var stop=document.getElementById('vliegStop');
-      var prog=document.getElementById('vliegProgress');
-      var nogBezig = stop && stop.style.display!=='none';
-      if(vogelFullscreenGestart && !nogBezig && (!prog || prog.style.display==='none')){
-        stopVogelvluchtFullscreen(false);
-      }
-    }, 500);
-  }
-  function stopVogelvluchtFullscreen(beëindig){
-    if(vogelFullscreenStoppen) return;
-    vogelFullscreenStoppen=true;
-    if(vogelFullscreenTimer){ clearInterval(vogelFullscreenTimer); vogelFullscreenTimer=null; }
-    if(beëindig!==false){
-      try{
-        var bb=document.getElementById('vliegBeeindigBtn');
-        if(bb) bb.click();
-      }catch(e){}
-    }
-    document.body.classList.remove('vogel-fullscreen');
-    try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
-    var menu=document.getElementById('menu'); if(menu) menu.style.display='';
-    try{ if(typeof setMenuActief==='function') setMenuActief('mWalk'); }catch(e){}
-    pasJoystickToe();
-    vogelFullscreenStoppen=false;
-  }
-  function bouwVogelFullscreenKnop(){
-    var menu=document.getElementById('menu'); if(!menu) return;
-    var knop=document.getElementById('menuVogelFullscreen');
-    if(!knop){
-      knop=document.createElement('button');
-      knop.id='menuVogelFullscreen';
-      knop.textContent='🦅 Vogelvlucht fullscreen';
-      knop.onclick=function(){ startVogelvluchtFullscreen(); };
-      var anker=document.getElementById('mVlieg') || document.getElementById('mVliegBeheer') || document.getElementById('menuJoystick');
-      if(anker) menu.insertBefore(knop, anker.nextSibling);
-      else menu.appendChild(knop);
-    }
-  }
-  document.addEventListener('fullscreenchange', function(){
-    if(!document.fullscreenElement && document.body.classList.contains('vogel-fullscreen')) stopVogelvluchtFullscreen(true);
-  });
-  document.addEventListener('keydown', function(e){
-    if(e.key==='Escape' && document.body.classList.contains('vogel-fullscreen')) stopVogelvluchtFullscreen(true);
-  });
 
   // ---------- 2) Nieuwe inlog spiegelen naar oude sleutel ----------
   // Vogelvlucht-beheer kijkt nog naar de oude inlog-sleutel. Die vullen we hier
@@ -814,27 +708,6 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
       if(b.textContent.indexOf('Bollen')!==-1) b.style.display='none';
     });
 
-    // 3b) Joystick-bediening zit nu in het hoofdmenu -> hier verbergen
-    panel.querySelectorAll('label').forEach(function(lb){
-      if(/joystick/i.test(lb.textContent)){
-        lb.style.display='none';
-        var inp=lb.querySelector('input'); if(inp) inp.style.display='none';
-        if(lb.htmlFor){ var ref=document.getElementById(lb.htmlFor); if(ref) ref.style.display='none'; }
-      }
-    });
-    panel.querySelectorAll('input').forEach(function(inp){
-      if(/joystick/i.test(inp.id||'') || /joystick/i.test(inp.name||'')){
-        inp.style.display='none';
-        var lb2=panel.querySelector('label[for="'+inp.id+'"]'); if(lb2) lb2.style.display='none';
-      }
-    });
-    panel.querySelectorAll('button').forEach(function(b){
-      if(/joystick/i.test(b.textContent)) b.style.display='none';
-    });
-
-    // 3c) Joystick-stand uit het hoofdmenu opnieuw toepassen (sync met vlieg-joystick)
-    try{ if(typeof pasJoystickToe==='function') pasJoystickToe(); }catch(e){}
-
     // 4) "Opslaan + vliegen" -> "vliegen"; "Vliegen met nummers" weg
     panel.querySelectorAll('button').forEach(function(b){
       var t=b.textContent;
@@ -855,9 +728,6 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     var oud=document.getElementById('beheerBollen');
     if(oud) oud.remove();
     bouwBollenKnop();
-    bouwJoystickKnop();
-    bouwVogelFullscreenKnop();
-    pasJoystickToe();
     spiegelLogin();
     fixVliegBeheer();
     // Bollen-stand toepassen zodra het model geladen is
@@ -868,7 +738,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     // Na in-/uitloggen en bij openen van Vogelvlucht-beheer opnieuw
     ['loginBtn','menuUitloggen','menuLogin','mVliegBeheer'].forEach(function(id){
       var el=document.getElementById(id);
-      if(el) el.addEventListener('click', function(){ setTimeout(function(){ spiegelLogin(); fixVliegBeheer(); tekenBollenKnop(); pasJoystickToe(); bouwVogelFullscreenKnop(); }, 400); });
+      if(el) el.addEventListener('click', function(){ setTimeout(function(){ spiegelLogin(); fixVliegBeheer(); tekenBollenKnop(); }, 400); });
     });
     var panel=document.getElementById('vliegBeheer');
     if(panel && window.MutationObserver){
@@ -881,4 +751,223 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
 })();
 </script>
 
+
+<script>
+// 360° FOTO + STEREO FOTO — tik een willekeurig punt, de app maakt daar een foto van.
+// 360: kubus-camera op ooghoogte -> equirectangulair panorama (2048x1024).
+// Stereo: 2 camera's op 63 mm oogafstand, side-by-side (2048x1024), kijkrichting = waar je nu naar kijkt.
+// Werkt via de brug uit het hoofdscript: window.scene / camera / renderer / pos / OOG / THREE / yaw / pitch.
+(function(){
+  var modus=null, downX=0, downY=0, downT=0; // modus: '360' | 'stereo' | null
+
+  var st=document.createElement('style');
+  st.textContent='#fotoBanner{position:fixed;top:48px;left:50%;transform:translateX(-50%);background:#0f766e;color:#fff;z-index:32;display:none;gap:8px;align-items:center;padding:8px 12px;border-radius:0 0 12px 12px;font-size:13px;font-weight:600;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center} #fotoBanner button{background:#fff;color:#0f766e;padding:4px 10px;font-size:12px} #fotoPrev{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:60;display:none;flex-direction:column;gap:10px;align-items:center;justify-content:center;padding:14px;box-sizing:border-box} #fotoPrev img{max-width:100%;max-height:62vh;border-radius:10px} #fotoPrev p{color:#fff;font-size:13px;text-align:center;margin:0;max-width:520px} #fotoPrev .rij{display:flex;gap:8px;flex-wrap:wrap;justify-content:center} #fotoPrev .rij button,#fotoPrev .rij a{padding:10px 16px;border-radius:999px;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none} #fotoPrev .dl{background:#e8a33d;color:#1e3a2a} #fotoPrev .sec2{background:#fff;color:#1e3a2a}';
+  document.head.appendChild(st);
+
+  var banner=document.createElement('div');
+  banner.id='fotoBanner';
+  banner.innerHTML='<span id="fotoBannerTekst"></span><button id="fotoHier">📷 Vanaf mijn plek</button><button id="fotoStop">Annuleren</button>';
+  document.body.appendChild(banner);
+  var prev=document.createElement('div');
+  prev.id='fotoPrev';
+  prev.innerHTML='<p id="fotoPrevTekst"></p><img id="fotoImg" alt="Foto"><div class="rij"><a id="fotoDl" class="dl" href="#" download="foto-ommerschans.jpg">⬇ Downloaden</a><button id="fotoOpnieuw" class="sec2">📷 Ander punt kiezen</button><button id="fotoSluit" class="sec2">Sluiten</button></div>';
+  document.body.appendChild(prev);
+
+  function bouwKnoppen(){
+    var menu=document.getElementById('menu'); if(!menu) return;
+    if(!document.getElementById('menuFoto360')){
+      var k1=document.createElement('button');
+      k1.id='menuFoto360'; k1.textContent='📷 360° foto';
+      k1.onclick=function(){ startKiezen('360'); };
+      var a1=document.getElementById('mVlieg') || document.getElementById('mTour');
+      if(a1 && a1.nextSibling) menu.insertBefore(k1, a1.nextSibling); else menu.appendChild(k1);
+    }
+    if(!document.getElementById('menuFotoStereo')){
+      var k2=document.createElement('button');
+      k2.id='menuFotoStereo'; k2.textContent='🥽 Stereo foto';
+      k2.onclick=function(){ startKiezen('stereo'); };
+      var a2=document.getElementById('menuFoto360') || document.getElementById('mVlieg') || document.getElementById('mTour');
+      if(a2 && a2.nextSibling) menu.insertBefore(k2, a2.nextSibling); else menu.appendChild(k2);
+    }
+  }
+  if(document.readyState==='complete'){ setTimeout(bouwKnoppen,200); }
+  else{ window.addEventListener('load', function(){ setTimeout(bouwKnoppen,200); }); }
+
+  function startKiezen(m){
+    modus=m;
+    document.getElementById('fotoBannerTekst').textContent =
+      m==='360' ? '📷 Tik op een punt in het model voor een 360° foto'
+                 : '🥽 Tik op een punt voor een stereo-foto (kijkrichting = waar je nu naar kijkt)';
+    try{ if(typeof window.sluitMenu==='function') window.sluitMenu(); }catch(e){}
+    banner.style.display='flex';
+  }
+  function stopKiezen(){ modus=null; banner.style.display='none'; }
+  document.getElementById('fotoStop').onclick=function(){ stopKiezen(); };
+  document.getElementById('fotoHier').onclick=function(){
+    if(!window.pos || !modus) return;
+    var camPos=new window.THREE.Vector3(window.pos.x, window.pos.y + (window.OOG||1.65), window.pos.z);
+    var m=modus; stopKiezen();
+    if(m==='360') maak360(camPos); else maakStereo(camPos);
+  };
+  document.getElementById('fotoSluit').onclick=function(){ prev.style.display='none'; };
+  document.getElementById('fotoOpnieuw').onclick=function(){ var m=modus; prev.style.display='none'; startKiezen(m || '360'); };
+
+  // --- Tikken = punt kiezen (tap, geen sleep) ---
+  function canvasEl(){ return window.renderer ? window.renderer.domElement : null; }
+  document.addEventListener('pointerdown', function(e){
+    if(!modus) return;
+    if(e.target!==canvasEl()) return;
+    downX=e.clientX; downY=e.clientY; downT=Date.now();
+  }, true);
+  document.addEventListener('pointerup', function(e){
+    if(!modus) return;
+    if(e.target!==canvasEl()) return;
+    if(Math.hypot(e.clientX-downX, e.clientY-downY)>10) return;
+    if(Date.now()-downT>800) return;
+    kiesPunt(e.clientX, e.clientY);
+  }, true);
+
+  function vindBollenGroep(){
+    var gevonden=null;
+    window.scene.traverse(function(o){
+      if(gevonden) return;
+      if(o.isGroup && o.children && o.children.some(function(c){ return c.userData && c.userData.hot!==undefined; })) gevonden=o;
+    });
+    return gevonden;
+  }
+  // Objecten die niet op de foto horen: oranje bollen, routelijn, markers (sprites/lijnen)
+  function verbergFotoRommel(){
+    var lijst=[];
+    window.scene.traverse(function(o){
+      if(o.visible && (o.isSprite || o.isLine)) { o.visible=false; lijst.push(o); }
+    });
+    var bollen=vindBollenGroep();
+    if(bollen && bollen.visible){ bollen.visible=false; lijst.push(bollen); }
+    return lijst;
+  }
+  function toonFotoRommel(lijst){ lijst.forEach(function(o){ o.visible=true; }); }
+
+  function kiesPunt(cx, cy){
+    var cv=canvasEl(); if(!cv) return;
+    var r=cv.getBoundingClientRect();
+    var mx=((cx-r.left)/r.width)*2-1, my=-((cy-r.top)/r.height)*2+1;
+    var ray=new window.THREE.Raycaster();
+    ray.setFromCamera({x:mx, y:my}, window.camera);
+    var bollen=vindBollenGroep();
+    var doelen=window.scene.children.filter(function(o){ return o!==bollen; });
+    var hit=ray.intersectObjects(doelen, true);
+    if(!hit.length) return; // niks geraakt: blijf in kiesmodus
+    var punt=hit[0].point.clone();
+    var vloerY=punt.y;
+    var omlaag=new window.THREE.Raycaster(new window.THREE.Vector3(punt.x, punt.y+0.5, punt.z), new window.THREE.Vector3(0,-1,0), 0, 40);
+    var vh=omlaag.intersectObjects(doelen, true);
+    if(vh.length && vh[0].point.y<=punt.y+0.5) vloerY=vh[0].point.y;
+    // 0,4 m terug richting de kijker, zodat de camera niet in een muur staat
+    var weg=new window.THREE.Vector3(window.camera.position.x-punt.x, 0, window.camera.position.z-punt.z);
+    if(weg.lengthSq()>0.0001){ weg.normalize().multiplyScalar(0.4); } else { weg.set(0,0,0); }
+    var camPos=new window.THREE.Vector3(punt.x+weg.x, vloerY + (window.OOG||1.65), punt.z+weg.z);
+    var m=modus; stopKiezen();
+    if(m==='360') maak360(camPos); else maakStereo(camPos);
+  }
+
+  // --- 360°: kubus-camera -> equirectangulair ---
+  function maak360(camPos){
+    var THREE=window.THREE, scene=window.scene, renderer=window.renderer;
+    if(!THREE || !scene || !renderer) return;
+    var verborgen=verbergFotoRommel();
+    var cubeRT=new THREE.WebGLCubeRenderTarget(1024, {generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter});
+    var cubeCam=new THREE.CubeCamera(0.1, 600, cubeRT);
+    cubeCam.position.copy(camPos);
+    try{ cubeCam.update(renderer, scene); }catch(e){}
+    toonFotoRommel(verborgen);
+    var eqRT=new THREE.WebGLRenderTarget(2048, 1024);
+    var eqScene=new THREE.Scene();
+    var eqMat=new THREE.ShaderMaterial({
+      uniforms:{ tCube:{ value: cubeRT.texture } },
+      vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader:'uniform samplerCube tCube; varying vec2 vUv; void main(){ float phi=(vUv.x*2.0-1.0)*3.14159265; float theta=(0.5-vUv.y)*3.14159265; vec3 dir=vec3(cos(theta)*sin(phi), sin(theta), cos(theta)*cos(phi)); gl_FragColor=textureCube(tCube, dir); }',
+      depthTest:false, depthWrite:false
+    });
+    var quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2), eqMat);
+    quad.frustumCulled=false;
+    eqScene.add(quad);
+    var dummyCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+    var oudRT=renderer.getRenderTarget();
+    renderer.setRenderTarget(eqRT);
+    renderer.render(eqScene, dummyCam);
+    var buf=new Uint8Array(2048*1024*4);
+    renderer.readRenderTargetPixels(eqRT, 0, 0, 2048, 1024, buf);
+    renderer.setRenderTarget(oudRT);
+    eqRT.dispose(); cubeRT.dispose();
+    var canvas=document.createElement('canvas');
+    canvas.width=2048; canvas.height=1024;
+    var ctx=canvas.getContext('2d');
+    var imgData=ctx.createImageData(2048, 1024);
+    for(var y=0; y<1024; y++){
+      var src=(1023-y)*2048*4, dst=y*2048*4;
+      imgData.data.set(buf.subarray(src, src+2048*4), dst);
+    }
+    ctx.putImageData(imgData, 0, 0);
+    toonResultaat(canvas, '360',
+      '<b>360° foto gemaakt</b><br>Download hem en open hem in Google Foto\u2019s, Facebook of een panorama-viewer om rond te kijken.',
+      '360-foto-ommerschans-');
+  }
+
+  // --- Stereo: 2 camera's op oogafstand (IPD 63 mm), side-by-side ---
+  function maakStereo(camPos){
+    var THREE=window.THREE, scene=window.scene, renderer=window.renderer;
+    if(!THREE || !scene || !renderer) return;
+    var yaw=(typeof window.yaw==='number') ? window.yaw : 0;
+    var pitch=(typeof window.pitch==='number') ? window.pitch : 0;
+    // Kijkrichting, precies zoals de hoofdcamera hem gebruikt (rotatie YXZ, set(pitch, yaw, 0))
+    var kijk=new THREE.Vector3(-Math.cos(pitch)*Math.sin(yaw), Math.sin(pitch), -Math.cos(pitch)*Math.cos(yaw)).normalize();
+    // Rechts-vector = kijk x omhoog, genormaliseerd
+    var rechts=new THREE.Vector3(-kijk.z, 0, kijk.x).normalize();
+    var HALF_IPD=0.0315; // 63 mm oogafstand / 2
+    var verborgen=verbergFotoRommel();
+    var canvas=document.createElement('canvas');
+    canvas.width=2048; canvas.height=1024;
+    var ctx=canvas.getContext('2d');
+    ['links','rechts'].forEach(function(kant, idx){
+      var oogPos=camPos.clone().addScaledVector(rechts, kant==='links' ? -HALF_IPD : HALF_IPD);
+      var oogCam=new THREE.PerspectiveCamera(70, 1, 0.05, 2000);
+      oogCam.rotation.order='YXZ';
+      oogCam.position.copy(oogPos);
+      oogCam.rotation.set(pitch, yaw, 0);
+      var rt=new THREE.WebGLRenderTarget(1024, 1024);
+      var oudRT=renderer.getRenderTarget();
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, oogCam);
+      var buf=new Uint8Array(1024*1024*4);
+      renderer.readRenderTargetPixels(rt, 0, 0, 1024, 1024, buf);
+      renderer.setRenderTarget(oudRT);
+      rt.dispose();
+      var imgData=ctx.createImageData(1024, 1024);
+      for(var y=0; y<1024; y++){
+        var src=(1023-y)*1024*4, dst=y*1024*4;
+        imgData.data.set(buf.subarray(src, src+1024*4), dst);
+      }
+      var tmp=document.createElement('canvas');
+      tmp.width=1024; tmp.height=1024;
+      tmp.getContext('2d').putImageData(imgData, 0, 0);
+      ctx.drawImage(tmp, idx*1024, 0);
+    });
+    toonFotoRommel(verborgen);
+    toonResultaat(canvas, 'stereo',
+      '<b>Stereo-foto gemaakt</b><br>Links en rechts naast elkaar. Bekijk hem met een VR-bril / Google Cardboard (side-by-side-modus) of met een stereoviewer.',
+      'stereo-foto-ommerschans-');
+  }
+
+  function toonResultaat(canvas, soort, tekst, naamPrefix){
+    var naam=naamPrefix+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.jpg';
+    var url=canvas.toDataURL('image/jpeg', 0.92);
+    document.getElementById('fotoPrevTekst').innerHTML=tekst;
+    document.getElementById('fotoImg').src=url;
+    var dl=document.getElementById('fotoDl');
+    dl.href=url; dl.download=naam;
+    var panel=document.getElementById('panel'); if(panel) panel.style.display='none';
+    prev.style.display='flex';
+  }
+})();
+</script>
 </body></html>
