@@ -972,7 +972,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
   function maak360(camPos, kw){
     var THREE=window.THREE, scene=window.scene, renderer=window.renderer;
     if(!THREE || !scene || !renderer) return;
-    var cubeMaat=Math.round(2048*kw), w=Math.round(4096*kw), h=Math.round(2048*kw);
+    var cubeMaat=Math.round(3072*kw), w=Math.round(6144*kw), h=Math.round(3072*kw);
     var canvas=document.createElement('canvas');
     canvas.width=w; canvas.height=h;
     var ctx=canvas.getContext('2d');
@@ -988,16 +988,16 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
       pixelsNaarCanvas(buf, w, h, false, ctx, 0, 0);
     });
     toonResultaat(canvas,
-      '<b>360° foto gemaakt (4096 x 2048)</b><br>Download hem en open hem in Google Foto\u2019s, Facebook of een panorama-viewer om rond te kijken.',
+      '<b>360° foto gemaakt (6144 x 3072)</b><br>Download hem en open hem in Google Foto\u2019s, Facebook of een panorama-viewer om rond te kijken.',
       '360-foto-ommerschans-');
   }
 
   function maakStereo(camPos, kw){
     var THREE=window.THREE, scene=window.scene, renderer=window.renderer;
     if(!THREE || !scene || !renderer) return;
-    var oogMaat=Math.round(2048*kw);
+    var oogW=Math.round(1920*kw), oogH=Math.round(1080*kw);
     var canvas=document.createElement('canvas');
-    canvas.width=oogMaat*2; canvas.height=oogMaat;
+    canvas.width=oogW*2; canvas.height=oogH;
     var ctx=canvas.getContext('2d');
     var k=kijkrichting();
     var HALF_IPD=0.0315;
@@ -1005,7 +1005,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
       var verborgen=verbergFotoRommel();
       ['links','rechts'].forEach(function(kant, idx){
         var oogPos=camPos.clone().addScaledVector(k.rechts, kant==='links' ? -HALF_IPD : HALF_IPD);
-        var oogCam=new THREE.PerspectiveCamera(70, 1, 0.05, 2000);
+        var oogCam=new THREE.PerspectiveCamera(70, 16/9, 0.05, 2000);
         oogCam.rotation.order='YXZ';
         oogCam.position.copy(oogPos);
         oogCam.rotation.set(k.pitch, k.yaw, 0);
@@ -1013,75 +1013,88 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
         var oudRT=renderer.getRenderTarget();
         renderer.setRenderTarget(rt);
         renderer.render(scene, oogCam);
-        var buf=new Uint8Array(oogMaat*oogMaat*4);
-        renderer.readRenderTargetPixels(rt, 0, 0, oogMaat, oogMaat, buf);
+        var buf=new Uint8Array(oogW*oogH*4);
+        renderer.readRenderTargetPixels(rt, 0, 0, oogW, oogH, buf);
         renderer.setRenderTarget(oudRT);
         rt.dispose();
-        pixelsNaarCanvas(buf, oogMaat, oogMaat, true, ctx, idx*oogMaat, 0);
+        pixelsNaarCanvas(buf, oogW, oogH, true, ctx, idx*oogW, 0);
       });
       toonFotoRommel(verborgen);
     });
     toonResultaat(canvas,
-      '<b>Stereo-foto gemaakt (4096 x 2048)</b><br>Links en rechts naast elkaar. Bekijk hem met een VR-bril / Google Cardboard (side-by-side-modus) of met een stereoviewer.',
+      '<b>Stereo-foto gemaakt (3840 x 1080, breedbeeld 16:9)</b><br>Links en rechts naast elkaar. Bekijk hem met een VR-bril / Google Cardboard (side-by-side-modus) of met een stereoviewer.',
       'stereo-foto-ommerschans-');
   }
 
-  // --- Stereo 360°: per kubusvlak een eigen oogverschuiving (echt stereo in alle richtingen) ---
-  // Elk vlak wordt met een 90°-camera gerenderd vanuit een oogpunt dat 31,5 mm opzij staat,
-  // loodrecht op dat vlak. Daarna wordt het panorama in JS uit de 6 vlakken samengesteld.
-  // (De vorige versie verschoof beide panorama's alleen in de kijkrichting: diepte klopte
-  // alleen recht vooruit en was achter je zelfs omgedraaid.)
-  var STEREO_VLAKKEN=[
-    {dir:[1,0,0],  up:[0,1,0]},
-    {dir:[-1,0,0], up:[0,1,0]},
-    {dir:[0,1,0],  up:[0,0,-1]},
-    {dir:[0,-1,0], up:[0,0,1]},
-    {dir:[0,0,1],  up:[0,1,0]},
-    {dir:[0,0,-1], up:[0,1,0]}
+  // --- Stereo 360°: omnidirectionele stereo (ODS) ---
+  // Horizontaal: 16 sectoren, elk met zijn eigen oogverschuiving loodrecht op de
+  // kijkrichting van die sector (fout max. 11° i.p.v. 45° bij de kubusvlak-methode).
+  // Boven/onder 50°: kappen met een vaste oogverschuiving (bij de polen is ODS
+  // per definitie niet exact op te lossen, daar kijkt men in de praktijk zelden).
+  var STEREO_SECTOREN=[];
+  (function(){
+    var N=16;
+    for(var k=0;k<N;k++){
+      var a=-Math.PI+(k+0.5)*(2*Math.PI/N);
+      STEREO_SECTOREN.push({dir:[Math.sin(a), 0, Math.cos(a)], up:[0,1,0], R:[-Math.cos(a), 0, Math.sin(a)]});
+    }
+  })();
+  var STEREO_KAPPEN=[
+    {dir:[0,1,0],  up:[0,0,-1], R:[-1,0,0]},
+    {dir:[0,-1,0], up:[0,0,1],  R:[-1,0,0]}
   ];
-  STEREO_VLAKKEN.forEach(function(v){
-    var d=v.dir, u=v.up;
-    var r=[d[1]*u[2]-d[2]*u[1], d[2]*u[0]-d[0]*u[2], d[0]*u[1]-d[1]*u[0]];
-    var l=Math.sqrt(r[0]*r[0]+r[1]*r[1]+r[2]*r[2]);
-    v.R=[r[0]/l, r[1]/l, r[2]/l];
-  });
+  function sampleBilinear(data, W, H, fx, fy){
+    var x0=Math.max(0, Math.min(W-1, Math.floor(fx))), y0=Math.max(0, Math.min(H-1, Math.floor(fy)));
+    var x1=Math.min(x0+1, W-1), y1=Math.min(y0+1, H-1);
+    var tx=fx-x0, ty=fy-y0;
+    var out=[0,0,0];
+    for(var c=0;c<3;c++){
+      var p00=data[(y0*W+x0)*4+c], p10=data[(y0*W+x1)*4+c];
+      var p01=data[(y1*W+x0)*4+c], p11=data[(y1*W+x1)*4+c];
+      out[c]=((p00*(1-tx)+p10*tx)*(1-ty)+(p01*(1-tx)+p11*tx)*ty)/255;
+    }
+    return out;
+  }
+  function renderFotoGezicht(camPos, dir, up, R, sgn, fov, aspect, W, H, scene, renderer, THREE){
+    var oog=new THREE.Vector3(camPos.x+R[0]*sgn, camPos.y+R[1]*sgn, camPos.z+R[2]*sgn);
+    var cam=new THREE.PerspectiveCamera(fov, aspect, 0.1, 600);
+    cam.up.set(up[0], up[1], up[2]);
+    cam.position.copy(oog);
+    cam.lookAt(oog.x+dir[0], oog.y+dir[1], oog.z+dir[2]);
+    var rt=new THREE.WebGLRenderTarget(W, H);
+    var oudRT=renderer.getRenderTarget();
+    renderer.setRenderTarget(rt);
+    renderer.render(scene, cam);
+    var buf=new Uint8Array(W*H*4);
+    renderer.readRenderTargetPixels(rt, 0, 0, W, H, buf);
+    renderer.setRenderTarget(oudRT);
+    rt.dispose();
+    var data=new Uint8Array(W*H*4);
+    for(var yy=0; yy<H; yy++){
+      data.set(buf.subarray((H-1-yy)*W*4, (H-yy)*W*4), yy*W*4);
+    }
+    return data;
+  }
   function maakStereo360(camPos, kw){
     var THREE=window.THREE, scene=window.scene, renderer=window.renderer;
     if(!THREE || !scene || !renderer) return;
-    var vlakMaat=Math.round(2048*kw), w=Math.round(4096*kw), h=Math.round(2048*kw);
+    var secW=Math.round(512*kw), secH=Math.round(2048*kw), kapMaat=Math.round(1024*kw);
+    var w=Math.round(4096*kw), h=Math.round(2048*kw);
     var canvas=document.createElement('canvas');
     canvas.width=w; canvas.height=h*2;
     var ctx=canvas.getContext('2d');
     var HALF_IPD=0.0315;
+    var KAP_HOEK=50*Math.PI/180;
     zonderTonemapping(function(){
       var verborgen=verbergFotoRommel();
       try{
         ['links','rechts'].forEach(function(kant, oogIdx){
-          // 1) Alle 6 vlakken renderen, elk vanuit zijn eigen oogpunt
-          var vlakData=[];
-          STEREO_VLAKKEN.forEach(function(vlak){
-            var R=vlak.R, sgn=(kant==='links' ? -HALF_IPD : HALF_IPD);
-            var oog=new THREE.Vector3(camPos.x+R[0]*sgn, camPos.y+R[1]*sgn, camPos.z+R[2]*sgn);
-            var cam=new THREE.PerspectiveCamera(90, 1, 0.1, 600);
-            cam.up.set(vlak.up[0], vlak.up[1], vlak.up[2]);
-            cam.position.copy(oog);
-            cam.lookAt(oog.x+vlak.dir[0], oog.y+vlak.dir[1], oog.z+vlak.dir[2]);
-            var rt=new THREE.WebGLRenderTarget(vlakMaat, vlakMaat);
-            var oudRT=renderer.getRenderTarget();
-            renderer.setRenderTarget(rt);
-            renderer.render(scene, cam);
-            var buf=new Uint8Array(vlakMaat*vlakMaat*4);
-            renderer.readRenderTargetPixels(rt, 0, 0, vlakMaat, vlakMaat, buf);
-            renderer.setRenderTarget(oudRT);
-            rt.dispose();
-            // Buffer staat ondersteboven (perspectief) -> omdraaien naar boven-is-boven
-            var data=new Uint8Array(vlakMaat*vlakMaat*4);
-            for(var yy=0; yy<vlakMaat; yy++){
-              data.set(buf.subarray((vlakMaat-1-yy)*vlakMaat*4, (vlakMaat-yy)*vlakMaat*4), yy*vlakMaat*4);
-            }
-            vlakData.push(data);
+          var sgn=(kant==='links' ? -HALF_IPD : HALF_IPD);
+          var sectoren=STEREO_SECTOREN.map(function(s){
+            return renderFotoGezicht(camPos, s.dir, s.up, s.R, sgn, 100, secW/secH, secW, secH, scene, renderer, THREE);
           });
-          // 2) Panorama samenstellen: per pixel richting -> vlak -> bilineair sample
+          var kapBoven=renderFotoGezicht(camPos, STEREO_KAPPEN[0].dir, STEREO_KAPPEN[0].up, STEREO_KAPPEN[0].R, sgn, 90, 1, kapMaat, kapMaat, scene, renderer, THREE);
+          var kapOnder=renderFotoGezicht(camPos, STEREO_KAPPEN[1].dir, STEREO_KAPPEN[1].up, STEREO_KAPPEN[1].R, sgn, 90, 1, kapMaat, kapMaat, scene, renderer, THREE);
           var img=ctx.createImageData(w, h);
           var d=img.data;
           for(var y=0; y<h; y++){
@@ -1091,27 +1104,28 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
               var phi=((x+0.5)/w*2-1)*Math.PI;
               var sinP=Math.sin(phi), cosP=Math.cos(phi);
               var dx=cosT*sinP, dy=sinT, dz=cosT*cosP;
-              var ax=Math.abs(dx), ay=Math.abs(dy), az=Math.abs(dz);
-              var fi, s;
-              if(ax>=ay && ax>=az){ fi=dx>0?0:1; s=dx>0?dx:-dx; }
-              else if(ay>=ax && ay>=az){ fi=dy>0?2:3; s=dy>0?dy:-dy; }
-              else { fi=dz>0?4:5; s=dz>0?dz:-dz; }
-              var vlak=STEREO_VLAKKEN[fi];
-              var R=vlak.R, uu=vlak.up;
-              var u=(dx*R[0]+dy*R[1]+dz*R[2])/s;
-              var v=(dx*uu[0]+dy*uu[1]+dz*uu[2])/s;
-              var fx=(u+1)/2*(vlakMaat-1), fy=(1-v)/2*(vlakMaat-1);
-              var x0=Math.floor(fx), y0=Math.floor(fy);
-              var x1=Math.min(x0+1, vlakMaat-1), y1=Math.min(y0+1, vlakMaat-1);
-              var tx=fx-x0, ty=fy-y0;
-              var fd=vlakData[fi];
-              var oi=(y*w+x)*4;
-              for(var c=0; c<3; c++){
-                var p00=fd[(y0*vlakMaat+x0)*4+c], p10=fd[(y0*vlakMaat+x1)*4+c];
-                var p01=fd[(y1*vlakMaat+x0)*4+c], p11=fd[(y1*vlakMaat+x1)*4+c];
-                var lin=((p00*(1-tx)+p10*tx)*(1-ty)+(p01*(1-tx)+p11*tx)*ty)/255;
-                d[oi+c]=Math.round(naarSRGB(aces(lin))*255);
+              var data, W2, H2, u, v, s;
+              if(theta > KAP_HOEK || theta < -KAP_HOEK){
+                var kap=theta>0 ? STEREO_KAPPEN[0] : STEREO_KAPPEN[1];
+                data=theta>0 ? kapBoven : kapOnder; W2=kapMaat; H2=kapMaat;
+                s=dx*kap.dir[0]+dy*kap.dir[1]+dz*kap.dir[2];
+                u=(dx*kap.R[0]+dy*kap.R[1]+dz*kap.R[2])/s;
+                v=(dx*kap.up[0]+dy*kap.up[1]+dz*kap.up[2])/s;
+              } else {
+                var ki=Math.floor((phi+Math.PI)/(2*Math.PI/STEREO_SECTOREN.length));
+                if(ki<0) ki=0; if(ki>=STEREO_SECTOREN.length) ki=STEREO_SECTOREN.length-1;
+                var sec=STEREO_SECTOREN[ki];
+                data=sectoren[ki]; W2=secW; H2=secH;
+                s=dx*sec.dir[0]+dy*sec.dir[1]+dz*sec.dir[2];
+                u=(dx*sec.R[0]+dy*sec.R[1]+dz*sec.R[2])/s;
+                v=(dx*sec.up[0]+dy*sec.up[1]+dz*sec.up[2])/s;
               }
+              var fx=(u+1)/2*(W2-1), fy=(1-v)/2*(H2-1);
+              var rgb=sampleBilinear(data, W2, H2, fx, fy);
+              var oi=(y*w+x)*4;
+              d[oi]=Math.round(naarSRGB(aces(rgb[0]))*255);
+              d[oi+1]=Math.round(naarSRGB(aces(rgb[1]))*255);
+              d[oi+2]=Math.round(naarSRGB(aces(rgb[2]))*255);
               d[oi+3]=255;
             }
           }
@@ -1123,7 +1137,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
       } finally { toonFotoRommel(verborgen); }
     });
     toonResultaat(canvas,
-      '<b>Stereo 360° foto gemaakt (4096 x 4096)</b><br>Bovenste helft = linkeroog, onderste helft = rechteroog. Kies in je VR-viewer expliciet <b>360° + stereo (over-under / top-bottom)</b> — zonder die instelling toont hij hem als gewone 2D-360° en zie je geen diepte. Het 3D-effect is nu in alle richtingen aanwezig.',
+      '<b>Stereo 360° foto gemaakt (4096 x 4096)</b><br>Bovenste helft = linkeroog, onderste helft = rechteroog. Kies in je VR-viewer expliciet <b>360° + stereo (over-under / top-bottom)</b> — zonder die instelling toont hij hem als gewone 2D-360° en zie je geen diepte. De diepte is nu per richting berekend (omnidirectionele stereo), zodat hij rondom klopt.',
       'stereo360-foto-ommerschans-');
   }
 
