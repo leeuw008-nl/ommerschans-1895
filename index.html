@@ -407,11 +407,11 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
   style.textContent='#menu .beheerKnop{background:#9a3b2e;border-color:#9a3b2e;color:#fff}#menu .beheerLabel{font-size:12px;font-weight:700;color:#9a3b2e;padding:10px 4px 2px;text-transform:uppercase;letter-spacing:1px}';
   document.head.appendChild(style);
   function admin(){try{return JSON.parse(localStorage.getItem(ADMIN_KEY)||'null');}catch(e){return null;}}
-  function sessie(){return localStorage.getItem(SESSIE_KEY)||'';}
+  function sessie(){try{return localStorage.getItem(SESSIE_KEY)||'';}catch(e){return '';}}
   function isIngelogd(){var a=admin();return !!(a&&sessie()&&sessie()===a.user);}
   async function hash(pw){var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pw));return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');}
   function zetIngelogd(user){
-    if(user){localStorage.setItem(SESSIE_KEY,user);}else{localStorage.removeItem(SESSIE_KEY);}
+    try{if(user){localStorage.setItem(SESSIE_KEY,user);}else{localStorage.removeItem(SESSIE_KEY);}}catch(e){}
     try{window.ingelogd=user||'';}catch(e){}
     tekenAlles();
   }
@@ -495,7 +495,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
   }
   function tekenAlles(){bouwMenu();tekenMenu();tekenLoginKaart();tekenBeheerKaarten();}
   function start(){
-    localStorage.removeItem('ommerschans_login');
+    try{localStorage.removeItem('ommerschans_login');}catch(e){}
     try{window.ingelogd=isIngelogd()?sessie():'';}catch(e){}
     tekenAlles();
     var ml=document.getElementById('menuLogin');
