@@ -36,9 +36,11 @@ canvas{display:block;touch-action:none}
 #pwaHeader{position:fixed;top:0;left:0;right:0;height:48px;background:#1d4ed8;color:#fff;z-index:30;display:flex;align-items:center;gap:12px;padding:0 12px;font-weight:700;font-size:17px}
 #pwaHeader button{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;padding:4px 8px}
 #pwaHeader .loginstate{margin-left:auto;font-size:12px;font-weight:400;opacity:.9}
-#menu{position:fixed;top:48px;left:0;width:min(280px,86vw);background:#fff;border:1px solid #d8cdb4;border-radius:0 0 12px 0;box-shadow:0 4px 16px #0003;z-index:31;display:none;padding:8px}
-#menu button{display:block;width:100%;text-align:left;margin-top:4px}
-#menu button.actief{background:#9a3b2e;color:#fff;border-color:#9a3b2e}
+#menu{position:fixed;top:48px;left:0;width:min(280px,86vw);background:#fff;border:1px solid #c3d2e8;border-radius:0 0 12px 0;box-shadow:0 4px 16px #0003;z-index:31;display:none;padding:4px 0}
+#menu button{display:block;width:100%;text-align:left;margin:0;padding:11px 12px;background:transparent;border:0;border-bottom:1px solid #e3ebf7;border-radius:0;color:#1d4ed8;font-size:15px;font-weight:500;cursor:pointer}
+#menu button:hover{background:#eef3fb}
+#menu button.actief{background:#1d4ed8;color:#fff}
+#menu button.sec{color:#5b6b82}
 #menu hr{border:0;border-top:1px solid #eee;margin:8px 0}
 #beheer{position:fixed;top:48px;left:0;right:0;bottom:0;background:#f6f0e2;z-index:29;display:none;overflow:auto;padding:14px}
 #beheer .card{max-width:720px;margin:0 auto 12px}
@@ -89,9 +91,9 @@ kbd{background:#eee;border:1px solid #ccc;border-radius:4px;padding:0 5px}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
-<header id="pwaHeader"><button id="burger" aria-label="Menu">☰</button><span>AR - Ommerschans</span><span class="loginstate" id="loginState"></span></header><style>#menuTour{display:none}</style>
+<header id="pwaHeader"><button id="burger" aria-label="Menu">☰</button><span>AR - Ommerschans</span><span class="loginstate" id="loginState"></span></header>
 <div id="pickBanner">📍 Tik op een punt in het model om daar een stop toe te voegen <button id="pickCancel">Annuleren</button></div>
-<nav id="menu"><button id="mWalk" class="actief">🚶 Lopen</button><button id="mTour">▶ Rondleiding</button><button id="mOver">🗺 Overzicht</button><button id="mRuimtes">🏠 Ruimtes (67)</button><button id="mInfo">ℹ Over</button><button id="mKwaliteit">🖥️ Kwaliteit: 4K</button><hr><button id="menuLogin">🔑 Inloggen</button><button id="menuTour" style="display:none">🗺 Rondleiding beheren</button><button class="sec" id="menuSluit">Sluiten</button></nav>
+<nav id="menu"><button id="mInfo">ℹ Informatie</button><button id="mWalk" class="actief">🚶 Lopen</button><button id="mTour">▶ Rondleiding</button><button id="mOver">🗺 Overzicht</button><button id="mRuimtes">🏠 Ruimtes (67)</button><button id="mKwaliteit">🖥️ Kwaliteit: 4K</button><hr><button id="menuLogin">🔑 Inloggen</button><button id="menuTour" style="display:none">🗺 Rondleiding beheren</button><button class="sec" id="menuSluit">Sluiten</button></nav>
 <div id="beheer"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Beheer</h2><div style="display:flex;gap:6px"><button class="sec" id="beheerSluit">Sluiten</button><button class="sec" id="beheerSluitX">✕</button></div></div><p style="font-size:13px;color:#555">Voorbereiding PWA-beheer. Log in om de rondleiding te muteren.</p></div><div class="card" id="beheerLogin"><h2>🔑 Inloggen</h2><label>Gebruikersnaam<input id="loginUser" placeholder="gebruikersnaam"></label><label>Wachtwoord<input id="loginPass" type="password" placeholder="wachtwoord"></label><button id="loginBtn" style="margin-top:8px">Inloggen</button><button class="sec" id="logoutBtn" style="margin-top:8px">Uitloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div></div><div class="card" id="beheerBeeld"><h2>🎛 Beeld: contrast &amp; licht</h2><p style="font-size:13px;color:#555">Schuif om live te bekijken. Klik op Opslaan om de waarden te bewaren op dit apparaat.</p><div class="schuif"><label>Contrast</label><input id="beeldContrast" type="range" min="50" max="150" step="5" value="110"><output id="beeldContrastVal">110%</output></div><div class="schuif"><label>Lichtsterkte</label><input id="beeldLicht" type="range" min="50" max="150" step="5" value="90"><output id="beeldLichtVal">90%</output></div><button id="beeldOpslaan" style="margin-top:6px">Opslaan</button><button class="sec" id="beeldReset" style="margin-top:6px">Herstel standaard (100% / 100%)</button><span id="beeldMsg" style="font-size:13px;margin-left:8px"></span></div><div class="card" id="beheerTour"><h2>🗺 Rondleiding beheren</h2><p id="beheerTourHint" style="font-size:13px;color:#555"></p><div id="beheerStops"></div><button id="beheerAdd" style="margin-top:8px">＋ Stop toevoegen</button><button id="beheerPick" style="margin-top:8px">📍 Stop toevoegen via model</button><button id="beheerSave" style="margin-top:8px">Opslaan</button><button class="sec" id="beheerReset" style="margin-top:8px">Herstel origineel</button><div id="beheerMsg" style="font-size:13px;margin-top:6px"></div></div></div>
 <div id="laden"><h1 style="font-family:Georgia,serif;color:#1e3a2a">Hoofdgebouw Ommerschans — 1895</h1><div id="laadtekst">Model wordt geladen… (11,5 MB, ingesloten in deze pagina)</div><div style="font-size:13px;color:#666">Eén moment, het echte GLB wordt uitgepakt.</div></div>
 <div id="panel" class="card"><div style="display:flex;justify-content:flex-end;gap:6px"><button id="panelStop" class="warn" style="display:none">■ Stop</button><button class="sec" onclick="document.getElementById('panel').style.display='none'">✕</button></div><div id="panelInhoud"></div></div>
@@ -110,7 +112,7 @@ RUIMTES.forEach(r=>{r.oost=-r.oost;r.noord=-r.noord;}); // 180° mee-gedraaid
 const ROUTE = [[-32.24, 56.259], [-5.863, 58.34], [-4.667, 57.028], [-3.681, 43.813], [-5.242, 40.814], [-37.319, 27.163], [-37.927, 26.732], [-38.544, 25.597], [-39.66, 23.463], [-36.44, -17.057], [-33.973, -19.802], [-32.563, -19.755], [-22.732, -18.916], [-20.173, -16.349], [-21.684, 3.472], [-19.016, 6.302], [10.102, 8.663], [12.771, 5.806], [16.075, -34.963], [18.924, -36.848], [41.213, -35.089], [42.731, -32.349], [38.744, 17.825], [35.732, 20.144], [31.581, 19.816], [30.14, 20.15], [20.305, 19.374], [18.232, 21.192], [17.278, 33.196], [18.64, 35.476], [41.951, 37.315], [42.971, 38.226], [42.31, 46.546], [40.202, 48.809], [37.264, 48.577], [36.098, 49.507], [35.57, 55.345], [33.808, 56.485], [19.252, 55.272], [17.874, 54.013], [18.343, 48.107], [18.167, 47.901], [17.264, 47.127], [11.261, 46.653], [10.701, 46.417], [9.911, 45.844], [10.027, 44.383], [9.178, 43.741], [-1.871, 42.869], [-3.126, 44.112], [-4.156, 57.069], [-3.053, 58.562], [25.362, 60.867]];
 ROUTE.forEach(p=>{p[0]=-p[0];p[1]=-p[1];}); // 180° mee-gedraaid
 const isTouch = matchMedia('(pointer: coarse)').matches;
-if(isTouch){document.getElementById('joy').style.display='block';}
+document.getElementById('joy').style.display='block';
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 let vliegKwaliteit='4k';try{vliegKwaliteit=localStorage.getItem('vogelvlucht_kwaliteit')||'4k';}catch(e){}
 function vliegPixelRatio(){if(vliegKwaliteit==='4k'){return Math.min(3,Math.max(1,3840/innerWidth,2160/innerHeight));}return 1;}
@@ -182,7 +184,7 @@ function startTour(){exitOverzicht();tourOn=true;tourIdx=0;vlieg=false;document.
 function gotoStop(i){tourIdx=i;const s=STOPS[i];pos.set(s.x,0.42,s.z);yaw=0;showPanel(s.t,s.d);}
 let overzicht=false,overDist=170,overTarget=new THREE.Vector3(0,4,0),overYaw=Math.PI,overPitch=-0.55;
 let pinchDist=0,pinchMidX=0,pinchMidY=0;
-function setOverzichtUI(){document.getElementById('overCtrl').style.display=overzicht?'flex':'none';document.getElementById('sens').style.display=overzicht?'none':'';document.getElementById('joy').style.display=overzicht?'none':(isTouch?'block':'none');}
+function setOverzichtUI(){document.getElementById('overCtrl').style.display=overzicht?'flex':'none';document.getElementById('sens').style.display=overzicht?'none':'';document.getElementById('joy').style.display=overzicht?'none':'block';}
 function exitOverzicht(){if(!overzicht)return;overzicht=false;setOverzichtUI();}
 function resetOverzicht(){overDist=170;overTarget.set(0,4,0);overYaw=Math.PI;overPitch=-0.55;}
 function overPan(dx,dy){const sin=Math.sin(overYaw),cos=Math.cos(overYaw);const f=overDist/500;const sp=Math.sin(overPitch)*Math.cos(overPitch);overTarget.x+=(cos*dx-sp*sin*dy)*f;overTarget.z+=(-sin*dx-sp*cos*dy)*f;}
@@ -404,7 +406,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
   var ADMIN_KEY='ommerschans_admin';
   var SESSIE_KEY='ommerschans_beheer_sessie';
   var style=document.createElement('style');
-  style.textContent='#menu .beheerKnop{background:#9a3b2e;border-color:#9a3b2e;color:#fff}#menu .beheerLabel{font-size:12px;font-weight:700;color:#9a3b2e;padding:10px 4px 2px;text-transform:uppercase;letter-spacing:1px}';
+  style.textContent='#menu .beheerKnop{background:transparent;border:0;border-bottom:1px solid #e3ebf7;color:#1d4ed8}#menu .beheerLabel{font-size:12px;font-weight:700;color:#5b6b82;padding:10px 4px 2px;text-transform:uppercase;letter-spacing:1px}';
   document.head.appendChild(style);
   function admin(){try{return JSON.parse(localStorage.getItem(ADMIN_KEY)||'null');}catch(e){return null;}}
   function sessie(){try{return localStorage.getItem(SESSIE_KEY)||'';}catch(e){return '';}}
@@ -439,7 +441,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     if(login)login.style.display=aan?'none':'';
     ['beheerSep','beheerLabel','menuTour','mVliegBeheer','menuUitloggen'].forEach(function(id){
       var el=document.getElementById(id);
-      if(el)el.style.display=aan?'':'none';
+      if(el)el.style.display=aan?'block':'none';
     });
     var label=document.getElementById('beheerLabel');
     if(label&&aan)label.textContent='Beheer · '+sessie();
