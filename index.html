@@ -26,6 +26,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ommerschans 1895">
 
+<link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -758,4 +759,49 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
 })();
 </script>
 
+
+<script>
+// PWA: installatieprompt 1x tonen, daarna nooit meer herhalen (afgewezen/geïnstalleerd = onthouden).
+(function(){
+  try{
+    if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
+  }catch(e){}
+  var SLEUTEL='ommerschans_pwa_install';
+  function staat(){ try{ return localStorage.getItem(SLEUTEL)||''; }catch(e){ return 'ja'; } }
+  function zet(v){ try{ localStorage.setItem(SLEUTEL,v); }catch(e){} }
+  function isGeinstalleerd(){ return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
+  if(isGeinstalleerd()){ zet('geinstalleerd'); return; }
+  if(staat()) return; // al eens getoond / afgewezen / geïnstalleerd -> nooit meer vragen
+  var uitgesteld=null, getoond=false;
+  function toonBalk(tekst, knopTekst, bijKlik){
+    if(getoond) return; getoond=true;
+    var b=document.createElement('div');
+    b.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#1d4ed8;color:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 4px 24px rgba(0,0,0,.35);font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+    b.innerHTML='<span style="flex:1;min-width:180px">'+tekst+'</span>';
+    var ja=document.createElement('button'); ja.textContent=knopTekst; ja.style.cssText='background:#fff;color:#1d4ed8;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer';
+    var nee=document.createElement('button'); nee.textContent='Niet nu'; nee.style.cssText='background:transparent;color:#fff;border:1px solid #fff;border-radius:8px;padding:8px 12px;cursor:pointer';
+    ja.onclick=function(){ b.remove(); bijKlik(); };
+    nee.onclick=function(){ zet('afgewezen'); b.remove(); };
+    b.appendChild(ja); b.appendChild(nee); document.body.appendChild(b);
+  }
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault(); // browser mag de melding zelf NIET meer herhalen
+    uitgesteld=e;
+    if(staat()) return;
+    toonBalk('App op je telefoon zetten? Dan opent Ommerschans voortaan als app, zonder adresbalk.', 'Installeren', function(){
+      zet('getoond');
+      if(uitgesteld){ uitgesteld.prompt(); uitgesteld.userChoice.then(function(){ zet('getoond'); uitgesteld=null; }); }
+    });
+  });
+  window.addEventListener('appinstalled', function(){ zet('geinstalleerd'); });
+  // iPhone/Safari: geen beforeinstallprompt. Eénmalig uitleg, daarna nooit meer.
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+  if(isIOS && !staat()){
+    setTimeout(function(){
+      if(staat() || isGeinstalleerd()) return;
+      toonBalk('App op je iPhone zetten? Tik op Delen en dan op “Zet op beginscherm”.', 'Begrepen', function(){ zet('getoond'); });
+    }, 3000);
+  }
+})();
+</script>
 </body></html>
