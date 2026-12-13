@@ -1,5 +1,12 @@
-/* Ommerschans PWA - alleen app-shell cachen, modelbestanden NIET (te groot / veranderen vaak). */
-const CACHE='ommerschans-v11';
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./manifest.json'])).catch(()=>{}));self.skipWaiting();});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim();});
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request).catch(()=>caches.match('./index.html'))));});
+/* Ommerschans PWA - NOOIT een oude pagina serveren: bij elke upload naar GitHub moet de nieuwe versie meteen zichtbaar zijn. */
+const CACHE='ommerschans-v12';
+self.addEventListener('install',e=>{self.skipWaiting();});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
+self.addEventListener('fetch',e=>{
+  if(e.request.method!=='GET')return;
+  e.respondWith(fetch(e.request).then(resp=>{
+    const kopie=resp.clone();
+    caches.open(CACHE).then(c=>c.put(e.request,kopie)).catch(()=>{});
+    return resp;
+  }).catch(()=>caches.match(e.request).then(hit=>hit||caches.match('./index.html'))));
+});
