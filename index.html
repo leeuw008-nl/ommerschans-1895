@@ -761,17 +761,14 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
 
 
 <script>
-// PWA: installatieprompt 1x tonen, daarna nooit meer herhalen (afgewezen/geïnstalleerd = onthouden).
 (function(){
-  try{
-    if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
-  }catch(e){}
+  try{ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); } }catch(e){}
   var SLEUTEL='ommerschans_pwa_install';
   function staat(){ try{ return localStorage.getItem(SLEUTEL)||''; }catch(e){ return 'ja'; } }
   function zet(v){ try{ localStorage.setItem(SLEUTEL,v); }catch(e){} }
   function isGeinstalleerd(){ return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
   if(isGeinstalleerd()){ zet('geinstalleerd'); return; }
-  if(staat()) return; // al eens getoond / afgewezen / geïnstalleerd -> nooit meer vragen
+  if(staat()) return;
   var uitgesteld=null, getoond=false;
   function toonBalk(tekst, knopTekst, bijKlik){
     if(getoond) return; getoond=true;
@@ -785,7 +782,7 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     b.appendChild(ja); b.appendChild(nee); document.body.appendChild(b);
   }
   window.addEventListener('beforeinstallprompt', function(e){
-    e.preventDefault(); // browser mag de melding zelf NIET meer herhalen
+    e.preventDefault();
     uitgesteld=e;
     if(staat()) return;
     toonBalk('App op je telefoon zetten? Dan opent Ommerschans voortaan als app, zonder adresbalk.', 'Installeren', function(){
@@ -794,7 +791,6 @@ if(typeof joyAct!=='undefined')Object.defineProperty(window,'joyAct',{configurab
     });
   });
   window.addEventListener('appinstalled', function(){ zet('geinstalleerd'); });
-  // iPhone/Safari: geen beforeinstallprompt. Eénmalig uitleg, daarna nooit meer.
   var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
   if(isIOS && !staat()){
     setTimeout(function(){
