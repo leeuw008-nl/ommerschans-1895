@@ -246,7 +246,7 @@ try{
  let geladenDelen=0;
  function onDeel(g){
   scene.add(g.scene);g.scene.rotation.y=Math.PI;g.scene.updateMatrixWorld(true); // model 180° gedraaid: voorzijde met dakkapel nu vooraan (zuid)
-  g.scene.traverse(o=>{if(o.name==='Interieur')interieur=o;if(!o.isMesh)return;const mat=(o.material&&o.material.name)||'';if(mat==='glas')return;if(mat==='deur')return;vloerMeshes.push(o);botsMeshes.push(o);});
+  g.scene.traverse(o=>{if(o.name==='Interieur')interieur=o;const _oud=o.name==='Binnenplein_Pompen_steen'||o.name==='Binnenplein_Pompen_water'||o.name==='Binnenplein_Pompen_gietijzer'||(o.parent&&o.parent.name==='Binnenplein_Pompen_steen')||(o.parent&&o.parent.name==='Binnenplein_Pompen_water')||(o.parent&&o.parent.name==='Binnenplein_Pompen_gietijzer');if(_oud){o.visible=false;return;}if(!o.isMesh)return;const mat=(o.material&&o.material.name)||'';if(mat==='glas')return;if(mat==='deur')return;vloerMeshes.push(o);botsMeshes.push(o);});
   g.scene.traverse(o=>{const x=o.userData;if(!x||x.type!=='deur')return;const blad=new THREE.Vector2(x.blad_richting[0],x.blad_richting[2]);const open=new THREE.Vector2(x.open_naar[0],x.open_naar[2]);const teken=(blad.y*open.x-blad.x*open.y)>0?1:-1;const midden=new THREE.Vector2(-(x.scharnier[0]+blad.x*x.breedte/2),-(x.scharnier[2]+blad.y*x.breedte/2));deuren.push({node:o,midden,teken,open:0,target:0});});
 // WC-deuren (Privaat): 3 vaste bladen in 1 mesh — splitsen in 3 scharnierende deurtjes + vaste tussenstijlen
 g.scene.traverse(o=>{if(o.name!=='Binnenplein_Privaat_Deuren')return;const src=o.geometry,mat=o.material,parent=o.parent;const posA=src.attributes.position,ia=src.index.array;const ranges=[[7.0,7.8],[8.14,8.94],[9.28,10.08]];const groups=ranges.map(()=>[]),rest=[];for(let i=0;i<ia.length;i+=3){const cx=(posA.getX(ia[i])+posA.getX(ia[i+1])+posA.getX(ia[i+2]))/3;const li=ranges.findIndex(r=>cx>=r[0]&&cx<=r[1]);(li>=0?groups[li]:rest).push(ia[i],ia[i+1],ia[i+2]);}
@@ -258,7 +258,7 @@ o.visible=false;});
   if(++geladenDelen<3){ document.getElementById('laadtekst').textContent='Model laden… deel '+geladenDelen+' van 3 geladen…'; return; }
   drawRoute();
   document.getElementById('laden').style.display='none';
-  (document.getElementById('status')||{}).textContent='Model geladen: 138.389 driehoeken · WASD lopen · klik op gele bollen voor verhalen';
+  (document.getElementById('status')||{}).textContent='Model geladen: 131.145 driehoeken · WASD lopen · klik op gele bollen voor verhalen';
  }
  ['model_deel1.glb','model_deel2.glb','pompen.glb'].forEach(function(f){ loader.load(f,onDeel,undefined,function(e){document.getElementById('laadtekst').textContent='Fout bij laden '+f+': '+(e&&e.message?e.message:e);}); });
 }catch(err){document.getElementById('laadtekst').textContent='Fout: '+err.message;}
