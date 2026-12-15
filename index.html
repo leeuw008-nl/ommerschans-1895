@@ -24,13 +24,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Ommerschans 1895 <span style='background:#fff;color:#1d4ed8;border-radius:999px;padding:1px 7px;font-size:11px'>v6 SBS</span>">
+<meta name="apple-mobile-web-app-title" content="Ommerschans 1895 <span style='background:#fff;color:#1d4ed8;border-radius:999px;padding:1px 7px;font-size:11px'>v7 SBS</span>">
 
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hoofdgebouw Ommerschans 1895 - Herleef - v6 SBS</title>
+<title>Hoofdgebouw Ommerschans 1895 - Herleef - v7 SBS</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#f6f0e2;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 canvas{display:block;touch-action:none}
@@ -104,8 +104,8 @@ kbd{background:#eee;border:1px solid #ccc;border-radius:4px;padding:0 5px}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body><script>
 (function(){try{
-  if(localStorage.getItem('ommerschans_sbs_ver')!=='v6'){
-    localStorage.setItem('ommerschans_sbs_ver','v6');
+  if(localStorage.getItem('ommerschans_sbs_ver')!=='v7'){
+    localStorage.setItem('ommerschans_sbs_ver','v7');
     if('caches' in window){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});});}
     if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});}).finally(function(){location.reload();});}
     else{location.reload();}
@@ -220,7 +220,7 @@ let sbsKalibreerNodig=false, sbsStartTijd=0, sbsLandSinds=0;
 let sbs3d=false, headYaw=0, headPitch=0, oriBase=null, oriCur=null, sbsIpd=0.064, sbsMode='half', sbsSwap=false, sbsFov=50;
 function sbsSetFov(v){sbsFov=v;const el=document.getElementById('sbsFovVal');if(el)el.textContent=v+'°';}
 function sbsSetIpd(mm){sbsIpd=mm/1000;const v=document.getElementById('sbsIpdVal');if(v)v.textContent=mm+' mm';}
-function sbsCalibreer(){ if(oriCur){oriBase={a:oriCur.a,b:oriCur.b,g:oriCur.g};} headYaw=0; headPitch=0; sbsKalibreerNodig=false; sbsAutoCalTekst(''); }
+function sbsCalibreer(){ if(oriCur){oriBase={a:oriCur.a,b:oriCur.b,g:oriCur.g};} headYaw=0; headPitch=0; sbsKalibreerNodig=false; sbsAutoCalTekst(''); setTimeout(sbsHideBar,2000); }
 function sbsAutoCalTekst(t){const el=document.getElementById('sbsAutoCal'); if(el) el.textContent=t;}
 function sbsOnOri(e){
   if(e.alpha==null||e.beta==null) return;
@@ -239,7 +239,7 @@ function sbsOnOri(e){
     const terugval=(nu-sbsStartTijd>4000);
     if(stabielLandschap||terugval){
       oriBase={...oriCur}; sbsKalibreerNodig=false; headYaw=0; headPitch=0;
-      sbsAutoCalTekst('');
+      sbsAutoCalTekst(''); sbsHideBar();
     } else {
       sbsAutoCalTekst('Kijk naar de voorzijde… er wordt automatisch gekalibreerd');
     }
@@ -260,16 +260,19 @@ async function sbsStartOri(){
 }
 function sbsStopOri(){ removeEventListener('deviceorientation',sbsOnOri); oriBase=null; oriCur=null; headYaw=0; headPitch=0; sbsKalibreerNodig=false; sbsAutoCalTekst(''); }
 let sbsBarTimer=null;
-function sbsShowBar(){ const b=document.getElementById('sbsBar'); if(b&&sbs3d) b.style.display='flex'; clearTimeout(sbsBarTimer); /* balk blijft staan in 3D, zodat de modus altijd zichtbaar is */ }
+function sbsShowBar(){ if(sbs3d) document.body.classList.add('sbs-bar-aan'); }
+function sbsHideBar(){ document.body.classList.remove('sbs-bar-aan'); }
+function sbsToggleBar(){ if(document.body.classList.contains('sbs-bar-aan')) sbsHideBar(); else sbsShowBar(); }
 function sbsSet(on){
   sbs3d=on; document.body.classList.toggle('sbs3d',on);
-  const b=document.getElementById('sbsBar'); if(b) b.style.display=on?'flex':'none';
+  document.body.classList.toggle('sbs-bar-aan',!!on);
   if(on){
     sbsKalibreerNodig=true; sbsStartTijd=performance.now(); sbsLandSinds=0;
     oriBase=null; headYaw=0; headPitch=0; // kijkrichting staat vast op de voorzijde tot auto-kalibratie
     sbsAutoCalTekst('Kijk naar de voorzijde… er wordt automatisch gekalibreerd');
-    // 1:1 pixels: anders schaalt de browser het SBS-beeld wazig / scheef terug naar het scherm
-    try{ renderer.setPixelRatio(1); renderer.setSize(innerWidth,innerHeight); }catch(e){}
+    // FIX v7 — pixelRatio 1 was de oorzaak van de slechte kwaliteit: het 3D-beeld
+    // rendeerde op halve resolutie t.o.v. normaal Lopen. Nu dezelfde ratio als normaal.
+    try{ renderer.setPixelRatio(vliegPixelRatio()); renderer.setSize(innerWidth,innerHeight); }catch(e){}
     camera.fov=sbsFov; camera.updateProjectionMatrix(); sbsShowBar();
   } else {
     sbsStopOri(); camera.fov=70; camera.updateProjectionMatrix();
@@ -292,7 +295,7 @@ document.getElementById('mWalk').onclick=doWalk;document.getElementById('mWalk3D
 document.getElementById('sbsFov').oninput=e=>{sbsSetFov(+e.target.value);camera.fov=sbsFov;camera.updateProjectionMatrix();};
 /* sbsMode staat vast op 'half' (Xreal One) — geen verborgen moduswissel meer */
 document.getElementById('sbsSwap').onclick=()=>{sbsSwap=!sbsSwap; const lr=document.querySelectorAll('#sbsLR span'); if(lr.length===2){lr[0].textContent=sbsSwap?'v5 HALF ◀ R':'v5 HALF ◀ L';lr[1].textContent=sbsSwap?'v5 HALF L ▶':'v5 HALF R ▶';}document.getElementById('sbsSwap').textContent=sbsSwap?'⇄ L/R: gewisseld':'⇄ L/R wissel';};
-let sbsLastTap=0; renderer.domElement.addEventListener('touchstart',()=>{ const n=Date.now(); if(n-sbsLastTap<350&&sbs3d) sbsShowBar(); sbsLastTap=n; },{passive:true});
+let sbsLastTap=0; renderer.domElement.addEventListener('touchstart',()=>{ const n=Date.now(); if(n-sbsLastTap<350&&sbs3d) sbsToggleBar(); sbsLastTap=n; },{passive:true});
 document.getElementById('mOver').onclick=doOver;
 document.getElementById('mRuimtes').onclick=doRuimtes;
 document.getElementById('mInfo').onclick=doInfo;
@@ -328,8 +331,11 @@ let joyDX=0,joyDY=0,joyAct=false;
 const joy=document.getElementById('joy'),knob=document.getElementById('knob');
 let joyTouchId=null;
 joy.addEventListener('touchstart',e=>{const tt=e.changedTouches[0];joyTouchId=tt.identifier;joyAct=true;e.preventDefault();},{passive:false});
-joy.addEventListener('touchmove',e=>{for(const tt of e.changedTouches){if(tt.identifier!==joyTouchId)continue;e.preventDefault();const r=joy.getBoundingClientRect();let dx=(tt.clientX-(r.left+60))/50,dy=(tt.clientY-(r.top+60))/50;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l;}joyDX=dx;joyDY=dy;knob.style.left=(40+dx*30)+'px';knob.style.top=(40+dy*30)+'px';}},{passive:false});
-function endJoy(e){for(const tt of e.changedTouches){if(tt.identifier===joyTouchId){joyAct=false;joyTouchId=null;joyDX=joyDY=0;knob.style.left='40px';knob.style.top='40px';}}}
+joy.addEventListener('touchmove',e=>{for(const tt of e.changedTouches){if(tt.identifier!==joyTouchId)continue;e.preventDefault();const r=joy.getBoundingClientRect(),kr=knob.getBoundingClientRect();
+let dx=(tt.clientX-(r.left+r.width/2))/(r.width/2*0.833),dy=(tt.clientY-(r.top+r.height/2))/(r.height/2*0.833);
+const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l;}joyDX=dx;joyDY=dy;
+knob.style.left=((r.width-kr.width)/2+dx*r.width*0.25)+'px';knob.style.top=((r.height-kr.height)/2+dy*r.height*0.25)+'px';}},{passive:false});
+function endJoy(e){for(const tt of e.changedTouches){if(tt.identifier===joyTouchId){joyAct=false;joyTouchId=null;joyDX=joyDY=0;knob.style.left='';knob.style.top='';}}}
 joy.addEventListener('touchend',endJoy,{passive:false});
 joy.addEventListener('touchcancel',endJoy,{passive:false});
 
@@ -487,7 +493,7 @@ function animate(){
   }
 }
 animate();
-addEventListener('resize',()=>{if(sbs3d){renderer.setPixelRatio(1);renderer.setSize(innerWidth,innerHeight);return;}camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(vliegPixelRatio());renderer.setSize(innerWidth,innerHeight);});
+addEventListener('resize',()=>{if(sbs3d){renderer.setPixelRatio(vliegPixelRatio());renderer.setSize(innerWidth,innerHeight);return;}camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(vliegPixelRatio());renderer.setSize(innerWidth,innerHeight);});
 
 // BRUG voor vogelvlucht.js — aan het EINDE van het hoofdscript, BINNEN het hoofdscript.
 try{
