@@ -62,6 +62,12 @@ canvas{display:block;touch-action:none}
 #overCtrl .hint{color:#555;max-width:150px;line-height:1.2}
 #joy,#sens,#overCtrl,#tourNav{transition:opacity .4s}
 body.controls-hidden #joy,body.controls-hidden #sens,body.controls-hidden #overCtrl,body.controls-hidden #tourNav{opacity:0;pointer-events:none}
+#sbsBar{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:40;display:none;gap:6px;align-items:center;background:#000c;color:#fff;border-radius:999px;padding:6px 10px;font-size:12px;white-space:nowrap}
+#sbsBar button{padding:6px 10px;font-size:12px}
+#sbsBar input{width:70px}
+body.sbs3d #pwaHeader,body.sbs3d #top,body.sbs3d #panel,body.sbs3d #ruimtes,body.sbs3d #sens,body.sbs3d #overCtrl,body.sbs3d #tourNav,body.sbs3d #pickBanner,body.sbs3d #beheer{display:none!important}
+body.sbs3d #joy{opacity:.55}
+body.sbs3d #sbsBar{display:flex}
 #ruimtes .zoekrij{display:flex;gap:6px;align-items:center}
 #ruimtes .zoekrij input{flex:1;width:auto;min-width:0}
 #ruimtes .zoekrij button{flex:0 0 auto;padding:8px 11px}
@@ -93,8 +99,8 @@ kbd{background:#eee;border:1px solid #ccc;border-radius:4px;padding:0 5px}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
 <header id="pwaHeader"><button id="burger" aria-label="Menu">☰</button><span>AR - Ommerschans</span><span class="loginstate" id="loginState"></span></header>
-<div id="pickBanner">📍 Tik op een punt in het model om daar een stop toe te voegen <button id="pickCancel">Annuleren</button></div>
-<nav id="menu"><button id="mInfo">ℹ Informatie</button><button id="mWalk" class="actief">🚶 Lopen</button><button id="mTour">▶ Rondleiding</button><button id="mOver">🗺 Overzicht</button><button id="mRuimtes">🏠 Ruimtes (67)</button><button id="mKwaliteit">🖥️ Kwaliteit: 4K</button><hr><button id="menuLogin">🔑 Inloggen</button><button id="menuTour" style="display:none">🗺 Rondleiding beheren</button><button class="sec" id="menuSluit">Sluiten</button></nav>
+<div id="sbsBar">🥽 3D &nbsp; <label>Oogafstand <input id="sbsIpd" type="range" min="50" max="75" step="1" value="64"> <span id="sbsIpdVal">64 mm</span></label> <button id="sbsCal" class="sec">◎ Kalibreer kijkrichting</button> <button id="sbsStop">✕ Stop 3D</button></div><div id="pickBanner">📍 Tik op een punt in het model om daar een stop toe te voegen <button id="pickCancel">Annuleren</button></div>
+<nav id="menu"><button id="mInfo">ℹ Informatie</button><button id="mWalk" class="actief">🚶 Lopen</button><button id="mWalk3D">🥽 Lopen-3D</button><button id="mTour">▶ Rondleiding</button><button id="mOver">🗺 Overzicht</button><button id="mRuimtes">🏠 Ruimtes (67)</button><button id="mKwaliteit">🖥️ Kwaliteit: 4K</button><hr><button id="menuLogin">🔑 Inloggen</button><button id="menuTour" style="display:none">🗺 Rondleiding beheren</button><button class="sec" id="menuSluit">Sluiten</button></nav>
 <div id="beheer"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Beheer</h2><div style="display:flex;gap:6px"><button class="sec" id="beheerSluit">Sluiten</button><button class="sec" id="beheerSluitX">✕</button></div></div><p style="font-size:13px;color:#555">Voorbereiding PWA-beheer. Log in om de rondleiding te muteren.</p></div><div class="card" id="beheerLogin"><h2>🔑 Inloggen</h2><label>Gebruikersnaam<input id="loginUser" placeholder="gebruikersnaam"></label><label>Wachtwoord<input id="loginPass" type="password" placeholder="wachtwoord"></label><button id="loginBtn" style="margin-top:8px">Inloggen</button><button class="sec" id="logoutBtn" style="margin-top:8px">Uitloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div></div><div class="card" id="beheerBeeld"><h2>🎛 Beeld: contrast &amp; licht</h2><p style="font-size:13px;color:#555">Schuif om live te bekijken. Klik op Opslaan om de waarden te bewaren op dit apparaat.</p><div class="schuif"><label>Contrast</label><input id="beeldContrast" type="range" min="50" max="150" step="5" value="110"><output id="beeldContrastVal">110%</output></div><div class="schuif"><label>Lichtsterkte</label><input id="beeldLicht" type="range" min="50" max="150" step="5" value="90"><output id="beeldLichtVal">90%</output></div><button id="beeldOpslaan" style="margin-top:6px">Opslaan</button><button class="sec" id="beeldReset" style="margin-top:6px">Herstel standaard (100% / 100%)</button><span id="beeldMsg" style="font-size:13px;margin-left:8px"></span></div><div class="card" id="beheerTour"><h2>🗺 Rondleiding beheren</h2><p id="beheerTourHint" style="font-size:13px;color:#555"></p><div id="beheerStops"></div><button id="beheerAdd" style="margin-top:8px">＋ Stop toevoegen</button><button id="beheerPick" style="margin-top:8px">📍 Stop toevoegen via model</button><button id="beheerSave" style="margin-top:8px">Opslaan</button><button class="sec" id="beheerReset" style="margin-top:8px">Herstel origineel</button><div id="beheerMsg" style="font-size:13px;margin-top:6px"></div></div></div>
 <div id="laden"><h1 style="font-family:Georgia,serif;color:#1e3a2a">Hoofdgebouw Ommerschans — 1895</h1><div id="laadtekst">Model wordt geladen… (11,5 MB, ingesloten in deze pagina)</div><div style="font-size:13px;color:#666">Eén moment, het echte GLB wordt uitgepakt.</div></div>
 <div id="panel" class="card"><div style="display:flex;justify-content:flex-end;gap:6px"><button id="panelStop" class="warn" style="display:none">■ Stop</button><button class="sec" onclick="document.getElementById('panel').style.display='none'">✕</button></div><div id="panelInhoud"></div></div>
@@ -181,7 +187,7 @@ renderer.domElement.addEventListener('pointerdown',e=>{
  if(hit.length){const h=HOTSPOTS[hit[0].object.userData.hot];showPanel(h.t,h.d);}
 });
 let tourIdx=-1,tourOn=false,tourT=0;
-function startTour(){exitOverzicht();tourOn=true;tourIdx=0;vlieg=false;document.getElementById('tourNav').style.display='flex';gotoStop(0);}
+function startTour(){sbsSet(false);exitOverzicht();tourOn=true;tourIdx=0;vlieg=false;document.getElementById('tourNav').style.display='flex';gotoStop(0);}
 function gotoStop(i){tourIdx=i;const s=STOPS[i];pos.set(s.x,0.42,s.z);yaw=0;showPanel(s.t,s.d);}
 let overzicht=false,overDist=170,overTarget=new THREE.Vector3(0,4,0),overYaw=Math.PI,overPitch=-0.55;
 let pinchDist=0,pinchMidX=0,pinchMidY=0;
@@ -189,14 +195,45 @@ function setOverzichtUI(){document.getElementById('overCtrl').style.display=over
 function exitOverzicht(){if(!overzicht)return;overzicht=false;setOverzichtUI();}
 function resetOverzicht(){overDist=170;overTarget.set(0,4,0);overYaw=Math.PI;overPitch=-0.55;}
 function overPan(dx,dy){const sin=Math.sin(overYaw),cos=Math.cos(overYaw);const f=overDist/500;const sp=Math.sin(overPitch)*Math.cos(overPitch);overTarget.x+=(cos*dx-sp*sin*dy)*f;overTarget.z+=(-sin*dx-sp*cos*dy)*f;}
-function setMenuActief(id){['mWalk','mTour','mOver','mRuimtes','mInfo'].forEach(x=>document.getElementById(x).classList.toggle('actief',x===id));}
+function setMenuActief(id){['mWalk','mWalk3D','mTour','mOver','mRuimtes','mInfo'].forEach(x=>document.getElementById(x).classList.toggle('actief',x===id));}
 function sluitMenu(){document.getElementById('menu').style.display='none';}
 function stopTour(){tourOn=false;document.getElementById('tourNav').style.display='none';document.getElementById('panel').style.display='none';document.getElementById('panelStop').style.display='none';}
-function doWalk(){stopTour();exitOverzicht();vlieg=false;pos.copy(START.pos);yaw=START.yaw;pitch=START.pitch;document.getElementById('ruimtes').style.display='none';setMenuActief('mWalk');sluitMenu();}
-function doOver(){stopTour();overzicht=true;resetOverzicht();vlieg=true;setOverzichtUI();document.getElementById('ruimtes').style.display='none';setMenuActief('mOver');sluitMenu();}
+
+/* ===== Lopen-3D (smartphone + Xreal One) — kopie van Lopen, Vogelvlucht onaangeroerd ===== */
+let sbs3d=false, headYaw=0, headPitch=0, oriBase=null, oriCur=null, sbsIpd=0.064;
+function sbsSetIpd(mm){sbsIpd=mm/1000;const v=document.getElementById('sbsIpdVal');if(v)v.textContent=mm+' mm';}
+function sbsCalibreer(){ if(oriCur){oriBase={a:oriCur.a,b:oriCur.b,g:oriCur.g};} headYaw=0; headPitch=0; }
+function sbsOnOri(e){
+  if(e.alpha==null||e.beta==null) return;
+  oriCur={a:e.alpha,b:e.beta,g:e.gamma||0};
+  if(!oriBase){oriBase={...oriCur};return;}
+  let da=oriCur.a-oriBase.a;
+  da=((da+540)%360)-180;
+  const scr=(screen.orientation&&screen.orientation.angle)||0;
+  let hp=0;
+  if(scr===90||scr===270){ hp=(oriCur.g-oriBase.g); } else { hp=-(oriCur.b-oriBase.b); }
+  headYaw=THREE.MathUtils.degToRad(-da);
+  headPitch=THREE.MathUtils.clamp(THREE.MathUtils.degToRad(hp),-1.2,1.2);
+}
+async function sbsStartOri(){
+  try{ if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){ const r=await DeviceOrientationEvent.requestPermission(); if(r!=='granted') return false; } }catch(e){}
+  addEventListener('deviceorientation',sbsOnOri); return true;
+}
+function sbsStopOri(){ removeEventListener('deviceorientation',sbsOnOri); oriBase=null; oriCur=null; headYaw=0; headPitch=0; }
+function sbsSet(on){ sbs3d=on; document.body.classList.toggle('sbs3d',on); const b=document.getElementById('sbsBar'); if(b) b.style.display=on?'flex':'none'; if(!on){ sbsStopOri(); } }
+function doWalk3D(){
+  stopTour();exitOverzicht();vlieg=false;pos.copy(START.pos);yaw=START.yaw;pitch=START.pitch;
+  document.getElementById('ruimtes').style.display='none';setMenuActief('mWalk3D');sluitMenu();
+  sbsSet(true); sbsStartOri();
+  try{ if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }catch(e){}
+  try{ if(screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}); }catch(e){}
+}
+function doWalk(){stopTour();exitOverzicht();vlieg=false;sbsSet(false);pos.copy(START.pos);yaw=START.yaw;pitch=START.pitch;
+document.getElementById('ruimtes').style.display='none';setMenuActief('mWalk');sluitMenu();}
+function doOver(){stopTour();sbsSet(false);overzicht=true;resetOverzicht();vlieg=true;setOverzichtUI();document.getElementById('ruimtes').style.display='none';setMenuActief('mOver');sluitMenu();}
 function doRuimtes(){const el=document.getElementById('ruimtes');el.style.display=el.style.display==='block'?'none':'block';renderRuimtes('');setMenuActief('mRuimtes');sluitMenu();}
 function doInfo(){showPanel('Over dit gebouw','Het Hoofdgebouw van de Ommerschans zoals het er in 1895 bij stond: stallen van de legerplaats bij Ommen. Ringgebouw 110,1 m lang, vleugeldiepte ±10,5 m, muurplaat +10,36 m, nok +14,50 m. Oorsprong (0,0,0) = zwaartepunt binnenplein, lon 6.39172731, lat 52.58737560. Hoogte 0 = maaiveld 1895 = +6,56 m NAP. Het gebouw staat er niet meer — deze PWA brengt het weer tot leven.');setMenuActief('mInfo');sluitMenu();}
-document.getElementById('mWalk').onclick=doWalk;
+document.getElementById('mWalk').onclick=doWalk;document.getElementById('mWalk3D').onclick=doWalk3D;document.getElementById('sbsStop').onclick=()=>{sbsSet(false);setMenuActief('mWalk');};document.getElementById('sbsCal').onclick=sbsCalibreer;document.getElementById('sbsIpd').oninput=e=>sbsSetIpd(+e.target.value);
 document.getElementById('mOver').onclick=doOver;
 document.getElementById('mRuimtes').onclick=doRuimtes;
 document.getElementById('mInfo').onclick=doInfo;
@@ -361,11 +398,30 @@ function animate(){
  // hotspots pulse
  const t=clock.elapsedTime;hsGroup.children.forEach((o,i)=>{const s=1+Math.sin(t*3+i)*0.12;o.scale.setScalar(o.geometry&&o.geometry.type==='SphereGeometry'?s:1);});
  if(overzicht){const fx=Math.sin(overYaw)*Math.cos(overPitch),fy=Math.sin(overPitch),fz=Math.cos(overYaw)*Math.cos(overPitch);camera.position.set(overTarget.x-fx*overDist,overTarget.y-fy*overDist,overTarget.z-fz*overDist);camera.lookAt(overTarget);}
- else{camera.position.set(pos.x,pos.y+OOG,pos.z);camera.rotation.set(pitch,yaw,0);}
- renderer.render(scene,camera);
+ else{
+    const hy=yaw+headYaw, hp2=pitch+headPitch;
+    if(sbs3d){
+      const w=innerWidth,hgt=innerHeight;
+      camera.aspect=(w/2)/hgt; camera.updateProjectionMatrix();
+      const rx=Math.cos(hy), rz=-Math.sin(hy); // rechts-vector bij yaw
+      renderer.setScissorTest(true);
+      for(let eye=0;eye<2;eye++){
+        const s=eye===0?-1:1;
+        camera.position.set(pos.x+rx*(s*sbsIpd/2), pos.y+OOG, pos.z-rz*(s*sbsIpd/2));
+        camera.rotation.set(hp2,hy,0);
+        renderer.setViewport(eye*(w/2),0,w/2,hgt);
+        renderer.setScissor(eye*(w/2),0,w/2,hgt);
+        renderer.render(scene,camera);
+      }
+      renderer.setScissorTest(false); renderer.setViewport(0,0,w,hgt);
+    } else {
+      camera.position.set(pos.x,pos.y+OOG,pos.z);camera.rotation.set(pitch,yaw,0);
+      renderer.render(scene,camera);
+    }
+  }
 }
 animate();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(vliegPixelRatio());renderer.setSize(innerWidth,innerHeight);});
+addEventListener('resize',()=>{if(!sbs3d)camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(vliegPixelRatio());renderer.setSize(innerWidth,innerHeight);});
 
 // BRUG voor vogelvlucht.js — aan het EINDE van het hoofdscript, BINNEN het hoofdscript.
 try{
