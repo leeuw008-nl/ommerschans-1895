@@ -1,5 +1,5 @@
-/* v9: NOOIT meer cachen. Deze worker wist alle oude caches en meldt zichzelf af,
-   zodat cache-wissen in Chrome ook echt de nieuwste versie oplevert. */
+/* v12: NOOIT meer cachen. Deze worker wist alle oude caches en meldt zichzelf af,
+   zodat cache-wissen ook echt de nieuwste versie oplevert. */
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k))))
