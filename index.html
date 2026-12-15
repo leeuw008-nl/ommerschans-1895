@@ -24,13 +24,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Ommerschans 1895">
+<meta name="apple-mobile-web-app-title" content="Ommerschans 1895 <span style='background:#fff;color:#1d4ed8;border-radius:999px;padding:1px 7px;font-size:11px'>v5 SBS</span>">
 
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hoofdgebouw Ommerschans 1895 - Herleef - v7 BINNENMUUR</title>
+<title>Hoofdgebouw Ommerschans 1895 - Herleef - v5 SBS</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#f6f0e2;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 canvas{display:block;touch-action:none}
@@ -68,6 +68,11 @@ body.controls-hidden #joy,body.controls-hidden #sens,body.controls-hidden #overC
 body.sbs3d #pwaHeader,body.sbs3d #top,body.sbs3d #panel,body.sbs3d #ruimtes,body.sbs3d #sens,body.sbs3d #overCtrl,body.sbs3d #tourNav,body.sbs3d #pickBanner,body.sbs3d #beheer{display:none!important}
 body.sbs3d #joy{opacity:.55}
 body.sbs3d #sbsBar{display:flex}
+#sbsLR{position:fixed;top:6px;left:0;right:0;z-index:39;display:none;pointer-events:none}
+body.sbs3d #sbsLR{display:block}
+#sbsLR span{position:absolute;top:0;color:#fff;background:#000a;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700}
+#sbsLR .l{left:25%;transform:translateX(-50%)} #sbsLR .r{left:75%;transform:translateX(-50%)}
+body.sbs3d canvas{position:fixed!important;inset:0!important}
 #ruimtes .zoekrij{display:flex;gap:6px;align-items:center}
 #ruimtes .zoekrij input{flex:1;width:auto;min-width:0}
 #ruimtes .zoekrij button{flex:0 0 auto;padding:8px 11px}
@@ -97,9 +102,20 @@ kbd{background:#eee;border:1px solid #ccc;border-radius:4px;padding:0 5px}
 @media(max-width:640px){#top{top:8px;left:8px;right:8px}h1{font-size:17px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-</head><body>
+</head><body><script>
+(function(){try{
+  if(localStorage.getItem('ommerschans_sbs_ver')!=='v5'){
+    localStorage.setItem('ommerschans_sbs_ver','v5');
+    if('caches' in window){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});});}
+    if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});}).finally(function(){location.reload();});}
+    else{location.reload();}
+  }
+}catch(e){}
+})();
+</script>
+
 <header id="pwaHeader"><button id="burger" aria-label="Menu">☰</button><span>AR - Ommerschans</span><span class="loginstate" id="loginState"></span></header>
-<div id="sbsBar">🥽 3D &nbsp; <label>Oogafstand <input id="sbsIpd" type="range" min="50" max="75" step="1" value="64"> <span id="sbsIpdVal">64 mm</span></label> <button id="sbsCal" class="sec">◎ Kalibreer kijkrichting</button> <button id="sbsStop">✕ Stop 3D</button></div><div id="pickBanner">📍 Tik op een punt in het model om daar een stop toe te voegen <button id="pickCancel">Annuleren</button></div>
+<div id="sbsLR"><span class="l">v5 HALF ◀ L</span><span class="r">v5 HALF R ▶</span></div><div id="sbsBar">🥽 3D <b>Half SBS — bril ook op Half SBS</b> <button id="sbsSwap" class="sec">⇄ L/R wissel</button> <label>Beeldhoek <input id="sbsFov" type="range" min="35" max="70" step="1" value="50"> <span id="sbsFovVal">50°</span></label> <label>Oogafstand <input id="sbsIpd" type="range" min="50" max="75" step="1" value="64"> <span id="sbsIpdVal">64 mm</span></label> <button id="sbsCal" class="sec">◎ Kalibreer</button> <button id="sbsStop">✕ Stop 3D</button> <span id="sbsAutoCal" style="opacity:.9"></span></div><div id="pickBanner">📍 Tik op een punt in het model om daar een stop toe te voegen <button id="pickCancel">Annuleren</button></div>
 <nav id="menu"><button id="mInfo">ℹ Informatie</button><button id="mWalk" class="actief">🚶 Lopen</button><button id="mWalk3D">🥽 Lopen-3D</button><button id="mTour">▶ Rondleiding</button><button id="mOver">🗺 Overzicht</button><button id="mRuimtes">🏠 Ruimtes (67)</button><button id="mKwaliteit">🖥️ Kwaliteit: 4K</button><hr><button id="menuLogin">🔑 Inloggen</button><button id="menuTour" style="display:none">🗺 Rondleiding beheren</button><button class="sec" id="menuSluit">Sluiten</button></nav>
 <div id="beheer"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Beheer</h2><div style="display:flex;gap:6px"><button class="sec" id="beheerSluit">Sluiten</button><button class="sec" id="beheerSluitX">✕</button></div></div><p style="font-size:13px;color:#555">Voorbereiding PWA-beheer. Log in om de rondleiding te muteren.</p></div><div class="card" id="beheerLogin"><h2>🔑 Inloggen</h2><label>Gebruikersnaam<input id="loginUser" placeholder="gebruikersnaam"></label><label>Wachtwoord<input id="loginPass" type="password" placeholder="wachtwoord"></label><button id="loginBtn" style="margin-top:8px">Inloggen</button><button class="sec" id="logoutBtn" style="margin-top:8px">Uitloggen</button><div id="loginMsg" style="font-size:13px;margin-top:6px"></div></div><div class="card" id="beheerBeeld"><h2>🎛 Beeld: contrast &amp; licht</h2><p style="font-size:13px;color:#555">Schuif om live te bekijken. Klik op Opslaan om de waarden te bewaren op dit apparaat.</p><div class="schuif"><label>Contrast</label><input id="beeldContrast" type="range" min="50" max="150" step="5" value="110"><output id="beeldContrastVal">110%</output></div><div class="schuif"><label>Lichtsterkte</label><input id="beeldLicht" type="range" min="50" max="150" step="5" value="90"><output id="beeldLichtVal">90%</output></div><button id="beeldOpslaan" style="margin-top:6px">Opslaan</button><button class="sec" id="beeldReset" style="margin-top:6px">Herstel standaard (100% / 100%)</button><span id="beeldMsg" style="font-size:13px;margin-left:8px"></span></div><div class="card" id="beheerTour"><h2>🗺 Rondleiding beheren</h2><p id="beheerTourHint" style="font-size:13px;color:#555"></p><div id="beheerStops"></div><button id="beheerAdd" style="margin-top:8px">＋ Stop toevoegen</button><button id="beheerPick" style="margin-top:8px">📍 Stop toevoegen via model</button><button id="beheerSave" style="margin-top:8px">Opslaan</button><button class="sec" id="beheerReset" style="margin-top:8px">Herstel origineel</button><div id="beheerMsg" style="font-size:13px;margin-top:6px"></div></div></div>
 <div id="laden"><h1 style="font-family:Georgia,serif;color:#1e3a2a">Hoofdgebouw Ommerschans — 1895</h1><div id="laadtekst">Model wordt geladen… (11,5 MB, ingesloten in deze pagina)</div><div style="font-size:13px;color:#666">Eén moment, het echte GLB wordt uitgepakt.</div></div>
@@ -200,12 +216,35 @@ function sluitMenu(){document.getElementById('menu').style.display='none';}
 function stopTour(){tourOn=false;document.getElementById('tourNav').style.display='none';document.getElementById('panel').style.display='none';document.getElementById('panelStop').style.display='none';}
 
 /* ===== Lopen-3D (smartphone + Xreal One) — kopie van Lopen, Vogelvlucht onaangeroerd ===== */
-let sbs3d=false, headYaw=0, headPitch=0, oriBase=null, oriCur=null, sbsIpd=0.064;
+let sbsMode='half', sbsKalibreerNodig=false, sbsStartTijd=0, sbsLandSinds=0;
+let sbs3d=false, headYaw=0, headPitch=0, oriBase=null, oriCur=null, sbsIpd=0.064, sbsMode='half', sbsSwap=false, sbsFov=50;
+function sbsSetFov(v){sbsFov=v;const el=document.getElementById('sbsFovVal');if(el)el.textContent=v+'°';}
 function sbsSetIpd(mm){sbsIpd=mm/1000;const v=document.getElementById('sbsIpdVal');if(v)v.textContent=mm+' mm';}
-function sbsCalibreer(){ if(oriCur){oriBase={a:oriCur.a,b:oriCur.b,g:oriCur.g};} headYaw=0; headPitch=0; }
+function sbsCalibreer(){ if(oriCur){oriBase={a:oriCur.a,b:oriCur.b,g:oriCur.g};} headYaw=0; headPitch=0; sbsKalibreerNodig=false; sbsAutoCalTekst(''); }
+function sbsAutoCalTekst(t){const el=document.getElementById('sbsAutoCal'); if(el) el.textContent=t;}
 function sbsOnOri(e){
   if(e.alpha==null||e.beta==null) return;
   oriCur={a:e.alpha,b:e.beta,g:e.gamma||0};
+  // FIX v5 — de oude code pakte hier het ALLEREERSTE event als nulpunt, terwijl de
+  // telefoon dan nog draait (menu-tik, kantelen naar landscape). Daardoor stond de
+  // voorzijde scheef tot je handmatig Kalibreer koos. Nu: kijkrichting staat vast op
+  // de voorzijde tot de telefoon stabiel in landscape staat, dan kalibreert hij zelf.
+  if(sbsKalibreerNodig){
+    const nu=performance.now();
+    const scr=(screen.orientation&&screen.orientation.angle)||0;
+    const landschap=(scr===90||scr===270);
+    if(landschap&&!sbsLandSinds) sbsLandSinds=nu;
+    if(!landschap) sbsLandSinds=0;
+    const stabielLandschap=landschap&&sbsLandSinds&&(nu-sbsLandSinds>500);
+    const terugval=(nu-sbsStartTijd>4000);
+    if(stabielLandschap||terugval){
+      oriBase={...oriCur}; sbsKalibreerNodig=false; headYaw=0; headPitch=0;
+      sbsAutoCalTekst('');
+    } else {
+      sbsAutoCalTekst('Kijk naar de voorzijde… er wordt automatisch gekalibreerd');
+    }
+    return;
+  }
   if(!oriBase){oriBase={...oriCur};return;}
   let da=oriCur.a-oriBase.a;
   da=((da+540)%360)-180;
@@ -219,8 +258,24 @@ async function sbsStartOri(){
   try{ if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){ const r=await DeviceOrientationEvent.requestPermission(); if(r!=='granted') return false; } }catch(e){}
   addEventListener('deviceorientation',sbsOnOri); return true;
 }
-function sbsStopOri(){ removeEventListener('deviceorientation',sbsOnOri); oriBase=null; oriCur=null; headYaw=0; headPitch=0; }
-function sbsSet(on){ sbs3d=on; document.body.classList.toggle('sbs3d',on); const b=document.getElementById('sbsBar'); if(b) b.style.display=on?'flex':'none'; if(!on){ sbsStopOri(); } }
+function sbsStopOri(){ removeEventListener('deviceorientation',sbsOnOri); oriBase=null; oriCur=null; headYaw=0; headPitch=0; sbsKalibreerNodig=false; sbsAutoCalTekst(''); }
+let sbsBarTimer=null;
+function sbsShowBar(){ const b=document.getElementById('sbsBar'); if(b&&sbs3d) b.style.display='flex'; clearTimeout(sbsBarTimer); /* balk blijft staan in 3D, zodat de modus altijd zichtbaar is */ }
+function sbsSet(on){
+  sbs3d=on; document.body.classList.toggle('sbs3d',on);
+  const b=document.getElementById('sbsBar'); if(b) b.style.display=on?'flex':'none';
+  if(on){
+    sbsKalibreerNodig=true; sbsStartTijd=performance.now(); sbsLandSinds=0;
+    oriBase=null; headYaw=0; headPitch=0; // kijkrichting staat vast op de voorzijde tot auto-kalibratie
+    sbsAutoCalTekst('Kijk naar de voorzijde… er wordt automatisch gekalibreerd');
+    // 1:1 pixels: anders schaalt de browser het SBS-beeld wazig / scheef terug naar het scherm
+    try{ renderer.setPixelRatio(1); renderer.setSize(innerWidth,innerHeight); }catch(e){}
+    camera.fov=sbsFov; camera.updateProjectionMatrix(); sbsShowBar();
+  } else {
+    sbsStopOri(); camera.fov=70; camera.updateProjectionMatrix();
+    try{ renderer.setPixelRatio(vliegPixelRatio()); renderer.setSize(innerWidth,innerHeight); }catch(e){}
+  }
+}
 function doWalk3D(){
   stopTour();exitOverzicht();vlieg=false;pos.copy(START.pos);yaw=START.yaw;pitch=START.pitch;
   document.getElementById('ruimtes').style.display='none';setMenuActief('mWalk3D');sluitMenu();
@@ -234,6 +289,10 @@ function doOver(){stopTour();sbsSet(false);overzicht=true;resetOverzicht();vlieg
 function doRuimtes(){const el=document.getElementById('ruimtes');el.style.display=el.style.display==='block'?'none':'block';renderRuimtes('');setMenuActief('mRuimtes');sluitMenu();}
 function doInfo(){showPanel('Over dit gebouw','Het Hoofdgebouw van de Ommerschans zoals het er in 1895 bij stond: stallen van de legerplaats bij Ommen. Ringgebouw 110,1 m lang, vleugeldiepte ±10,5 m, muurplaat +10,36 m, nok +14,50 m. Oorsprong (0,0,0) = zwaartepunt binnenplein, lon 6.39172731, lat 52.58737560. Hoogte 0 = maaiveld 1895 = +6,56 m NAP. Het gebouw staat er niet meer — deze PWA brengt het weer tot leven.');setMenuActief('mInfo');sluitMenu();}
 document.getElementById('mWalk').onclick=doWalk;document.getElementById('mWalk3D').onclick=doWalk3D;document.getElementById('sbsStop').onclick=()=>{sbsSet(false);setMenuActief('mWalk');};document.getElementById('sbsCal').onclick=sbsCalibreer;document.getElementById('sbsIpd').oninput=e=>sbsSetIpd(+e.target.value);
+document.getElementById('sbsFov').oninput=e=>{sbsSetFov(+e.target.value);camera.fov=sbsFov;camera.updateProjectionMatrix();};
+/* sbsMode staat vast op 'half' (Xreal One) — geen verborgen moduswissel meer */
+document.getElementById('sbsSwap').onclick=()=>{sbsSwap=!sbsSwap; const lr=document.querySelectorAll('#sbsLR span'); if(lr.length===2){lr[0].textContent=sbsSwap?'v5 HALF ◀ R':'v5 HALF ◀ L';lr[1].textContent=sbsSwap?'v5 HALF L ▶':'v5 HALF R ▶';}document.getElementById('sbsSwap').textContent=sbsSwap?'⇄ L/R: gewisseld':'⇄ L/R wissel';};
+let sbsLastTap=0; renderer.domElement.addEventListener('touchstart',()=>{ const n=Date.now(); if(n-sbsLastTap<350&&sbs3d) sbsShowBar(); sbsLastTap=n; },{passive:true});
 document.getElementById('mOver').onclick=doOver;
 document.getElementById('mRuimtes').onclick=doRuimtes;
 document.getElementById('mInfo').onclick=doInfo;
@@ -402,11 +461,18 @@ function animate(){
     const hy=yaw+headYaw, hp2=pitch+headPitch;
     if(sbs3d){
       const w=innerWidth,hgt=innerHeight;
-      camera.aspect=(w/2)/hgt; camera.updateProjectionMatrix();
+      // FIX v2 — dit was de hoofdoorzaak van het lelijke beeld:
+      // Half SBS: de bril rekt elke helft (W/2 x H) horizontaal 2x uit naar een vol 16:9-oogbeeld.
+      // De camera moet dus renderen met de VOLLE beeldverhouding W/H, niet (W/2)/H — anders wordt
+      // alles verticaal uitgerekt en klopt de diepte niet.
+      // Full SBS: de bril rekt NIET uit (elk oog krijgt al een vol beeld), dus daar wel (W/2)/H.
+      camera.aspect=(sbsMode==='half') ? (w/hgt) : ((w/2)/hgt);
+      camera.fov=sbsFov; camera.updateProjectionMatrix();
+
       const rx=Math.cos(hy), rz=-Math.sin(hy); // rechts-vector bij yaw
       renderer.setScissorTest(true);
       for(let eye=0;eye<2;eye++){
-        const s=eye===0?-1:1;
+        const s=(eye===0)!==sbsSwap?-1:1; // eye 0 = links, tenzij L/R gewisseld
         camera.position.set(pos.x+rx*(s*sbsIpd/2), pos.y+OOG, pos.z-rz*(s*sbsIpd/2));
         camera.rotation.set(hp2,hy,0);
         renderer.setViewport(eye*(w/2),0,w/2,hgt);
@@ -421,7 +487,7 @@ function animate(){
   }
 }
 animate();
-addEventListener('resize',()=>{if(!sbs3d)camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(vliegPixelRatio());renderer.setSize(innerWidth,innerHeight);});
+addEventListener('resize',()=>{if(sbs3d){renderer.setPixelRatio(1);renderer.setSize(innerWidth,innerHeight);return;}camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(vliegPixelRatio());renderer.setSize(innerWidth,innerHeight);});
 
 // BRUG voor vogelvlucht.js — aan het EINDE van het hoofdscript, BINNEN het hoofdscript.
 try{
