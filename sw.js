@@ -1,5 +1,5 @@
 /* Ommerschans PWA - NOOIT een oude pagina serveren: bij elke upload naar GitHub moet de nieuwe versie meteen zichtbaar zijn. */
-const CACHE='ommerschans-v27';
+const CACHE='ommerschans-v28';
 self.addEventListener('install',e=>{self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{

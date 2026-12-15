@@ -24,13 +24,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Ommerschans 1895 <span style='background:#fff;color:#1d4ed8;border-radius:999px;padding:1px 7px;font-size:11px'>v7 SBS</span>">
+<meta name="apple-mobile-web-app-title" content="Ommerschans 1895 <span style='background:#fff;color:#1d4ed8;border-radius:999px;padding:1px 7px;font-size:11px'>v8 SBS</span>">
 
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hoofdgebouw Ommerschans 1895 - Herleef - v7 SBS</title>
+<title>Hoofdgebouw Ommerschans 1895 - Herleef - v8 SBS</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#f6f0e2;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 canvas{display:block;touch-action:none}
@@ -104,15 +104,15 @@ kbd{background:#eee;border:1px solid #ccc;border-radius:4px;padding:0 5px}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body><script>
 (function(){try{
-  if(localStorage.getItem('ommerschans_sbs_ver')!=='v7'){
-    localStorage.setItem('ommerschans_sbs_ver','v7');
+  if(localStorage.getItem('ommerschans_sbs_ver')!=='v8'){
+    localStorage.setItem('ommerschans_sbs_ver','v8');
     if('caches' in window){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});});}
     if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});}).finally(function(){location.reload();});}
     else{location.reload();}
   }
 }catch(e){}
 })();
-</script>
+</script><div id="versieSplash">v8</div>
 
 <header id="pwaHeader"><button id="burger" aria-label="Menu">☰</button><span>AR - Ommerschans</span><span class="loginstate" id="loginState"></span></header>
 <div id="sbsLR"><span class="l">v5 HALF ◀ L</span><span class="r">v5 HALF R ▶</span></div><div id="sbsBar">🥽 3D <b>Half SBS — bril ook op Half SBS</b> <button id="sbsSwap" class="sec">⇄ L/R wissel</button> <label>Beeldhoek <input id="sbsFov" type="range" min="35" max="70" step="1" value="50"> <span id="sbsFovVal">50°</span></label> <label>Oogafstand <input id="sbsIpd" type="range" min="50" max="75" step="1" value="64"> <span id="sbsIpdVal">64 mm</span></label> <button id="sbsCal" class="sec">◎ Kalibreer</button> <button id="sbsStop">✕ Stop 3D</button> <span id="sbsAutoCal" style="opacity:.9"></span></div><div id="pickBanner">📍 Tik op een punt in het model om daar een stop toe te voegen <button id="pickCancel">Annuleren</button></div>
@@ -260,10 +260,11 @@ async function sbsStartOri(){
 }
 function sbsStopOri(){ removeEventListener('deviceorientation',sbsOnOri); oriBase=null; oriCur=null; headYaw=0; headPitch=0; sbsKalibreerNodig=false; sbsAutoCalTekst(''); }
 let sbsBarTimer=null;
+function versieSplash(ms){const el=document.getElementById('versieSplash'); if(!el) return; el.style.display='block'; clearTimeout(versieSplash._t); versieSplash._t=setTimeout(()=>{el.style.display='none';},ms);}
 function sbsShowBar(){ if(sbs3d) document.body.classList.add('sbs-bar-aan'); }
 function sbsHideBar(){ document.body.classList.remove('sbs-bar-aan'); }
 function sbsToggleBar(){ if(document.body.classList.contains('sbs-bar-aan')) sbsHideBar(); else sbsShowBar(); }
-function sbsSet(on){
+function sbsSet(on){ if(!on){const el=document.getElementById('versieSplash'); if(el) el.style.display='none';}
   sbs3d=on; document.body.classList.toggle('sbs3d',on);
   document.body.classList.toggle('sbs-bar-aan',!!on);
   if(on){
@@ -282,7 +283,7 @@ function sbsSet(on){
 function doWalk3D(){
   stopTour();exitOverzicht();vlieg=false;pos.copy(START.pos);yaw=START.yaw;pitch=START.pitch;
   document.getElementById('ruimtes').style.display='none';setMenuActief('mWalk3D');sluitMenu();
-  sbsSet(true); sbsStartOri();
+  sbsSet(true); sbsStartOri(); versieSplash(2500);
   try{ if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }catch(e){}
   try{ if(screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}); }catch(e){}
 }
@@ -291,6 +292,7 @@ document.getElementById('ruimtes').style.display='none';setMenuActief('mWalk');s
 function doOver(){stopTour();sbsSet(false);overzicht=true;resetOverzicht();vlieg=true;setOverzichtUI();document.getElementById('ruimtes').style.display='none';setMenuActief('mOver');sluitMenu();}
 function doRuimtes(){const el=document.getElementById('ruimtes');el.style.display=el.style.display==='block'?'none':'block';renderRuimtes('');setMenuActief('mRuimtes');sluitMenu();}
 function doInfo(){showPanel('Over dit gebouw','Het Hoofdgebouw van de Ommerschans zoals het er in 1895 bij stond: stallen van de legerplaats bij Ommen. Ringgebouw 110,1 m lang, vleugeldiepte ±10,5 m, muurplaat +10,36 m, nok +14,50 m. Oorsprong (0,0,0) = zwaartepunt binnenplein, lon 6.39172731, lat 52.58737560. Hoogte 0 = maaiveld 1895 = +6,56 m NAP. Het gebouw staat er niet meer — deze PWA brengt het weer tot leven.');setMenuActief('mInfo');sluitMenu();}
+setTimeout(()=>versieSplash(3000),600);
 document.getElementById('mWalk').onclick=doWalk;document.getElementById('mWalk3D').onclick=doWalk3D;document.getElementById('sbsStop').onclick=()=>{sbsSet(false);setMenuActief('mWalk');};document.getElementById('sbsCal').onclick=sbsCalibreer;document.getElementById('sbsIpd').oninput=e=>sbsSetIpd(+e.target.value);
 document.getElementById('sbsFov').oninput=e=>{sbsSetFov(+e.target.value);camera.fov=sbsFov;camera.updateProjectionMatrix();};
 /* sbsMode staat vast op 'half' (Xreal One) — geen verborgen moduswissel meer */
