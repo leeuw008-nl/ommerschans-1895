@@ -24,13 +24,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Ommerschans 1895 <span style='background:#fff;color:#1d4ed8;border-radius:999px;padding:1px 7px;font-size:11px'>v5 SBS</span>">
+<meta name="apple-mobile-web-app-title" content="Ommerschans 1895 <span style='background:#fff;color:#1d4ed8;border-radius:999px;padding:1px 7px;font-size:11px'>v6 SBS</span>">
 
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hoofdgebouw Ommerschans 1895 - Herleef - v5 SBS</title>
+<title>Hoofdgebouw Ommerschans 1895 - Herleef - v6 SBS</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#f6f0e2;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 canvas{display:block;touch-action:none}
@@ -104,8 +104,8 @@ kbd{background:#eee;border:1px solid #ccc;border-radius:4px;padding:0 5px}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body><script>
 (function(){try{
-  if(localStorage.getItem('ommerschans_sbs_ver')!=='v5'){
-    localStorage.setItem('ommerschans_sbs_ver','v5');
+  if(localStorage.getItem('ommerschans_sbs_ver')!=='v6'){
+    localStorage.setItem('ommerschans_sbs_ver','v6');
     if('caches' in window){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});});}
     if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});}).finally(function(){location.reload();});}
     else{location.reload();}
@@ -216,7 +216,7 @@ function sluitMenu(){document.getElementById('menu').style.display='none';}
 function stopTour(){tourOn=false;document.getElementById('tourNav').style.display='none';document.getElementById('panel').style.display='none';document.getElementById('panelStop').style.display='none';}
 
 /* ===== Lopen-3D (smartphone + Xreal One) — kopie van Lopen, Vogelvlucht onaangeroerd ===== */
-let sbsMode='half', sbsKalibreerNodig=false, sbsStartTijd=0, sbsLandSinds=0;
+let sbsKalibreerNodig=false, sbsStartTijd=0, sbsLandSinds=0;
 let sbs3d=false, headYaw=0, headPitch=0, oriBase=null, oriCur=null, sbsIpd=0.064, sbsMode='half', sbsSwap=false, sbsFov=50;
 function sbsSetFov(v){sbsFov=v;const el=document.getElementById('sbsFovVal');if(el)el.textContent=v+'°';}
 function sbsSetIpd(mm){sbsIpd=mm/1000;const v=document.getElementById('sbsIpdVal');if(v)v.textContent=mm+' mm';}
