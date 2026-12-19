@@ -364,6 +364,46 @@ try{const _op=JSON.parse(localStorage.getItem('vliegOpnameBitrate')||'{}');for(c
 function vliegOpnameBitrateVoor(f){const v=vliegOpnameBitratePerFormaat[f];if(v!=null)return v*1000000;return 20000000;}
 function vliegOpnameBitrateOpslaan(){try{localStorage.setItem('vliegOpnameBitrate',JSON.stringify(vliegOpnameBitratePerFormaat));}catch(_){}}
 function vliegOpnameBitrateVeldVernieuwen(){const el=document.getElementById('vliegOpnameBitrate');if(el)el.value=String(vliegOpnameBitratePerFormaat[vliegOpnameFormaat]??vliegOpnameBitrateStandaard[vliegOpnameFormaat]??20);}
+
+// Encoder-test voor VR360 3D 4K: probeer meerdere configuraties echt uit
+// (2 testbeeldjes encoderen), zodat we niet stil terugvallen op MediaRecorder.
+async function vliegEncoderTest360_4K(W,H,bitrate){
+  const niveaus=['51','52','60','61','62'];
+  const versnellingen=['prefer-hardware','prefer-software','no-preference'];
+  const latenties=['quality','realtime'];
+  const bitrates=[bitrate,40000000];
+  const pogingen=[];
+  // Eerst de huidige configuratie, daarna variaties in een vaste volgorde.
+  pogingen.push({codec:'vp09.00.60.08',hardwareAcceleration:'prefer-hardware',latencyMode:'quality',bitrate:bitrate});
+  for(const hw of versnellingen)for(const niv of niveaus)for(const lat of latenties)for(const br of bitrates){
+    const c={codec:'vp09.00.'+niv+'.08',hardwareAcceleration:hw,latencyMode:lat,bitrate:br};
+    if(!pogingen.some(x=>x.codec===c.codec&&x.hardwareAcceleration===c.hardwareAcceleration&&x.latencyMode===c.latencyMode&&x.bitrate===c.bitrate))pogingen.push(c);
+  }
+  const regels=[];let gevonden=null;
+  const testCanvas=document.createElement('canvas');testCanvas.width=W;testCanvas.height=H;
+  const tctx=testCanvas.getContext('2d');tctx.fillStyle='#336699';tctx.fillRect(0,0,W,H);
+  tctx.fillStyle='#ffffff';tctx.fillRect(0,0,400,400);
+  for(const p of pogingen){
+    const cfg={codec:p.codec,width:W,height:H,bitrate:p.bitrate,framerate:OPNAME_FPS,keyframeInterval:90,hardwareAcceleration:p.hardwareAcceleration,latencyMode:p.latencyMode};
+    const label=p.codec+' / '+p.hardwareAcceleration+' / '+p.latencyMode+' / '+Math.round(p.bitrate/1000000)+' Mbps';
+    try{
+      const sup=await VideoEncoder.isConfigSupported(cfg);
+      if(!sup||!sup.supported){regels.push('✗ '+label+' — niet ondersteund');continue;}
+      let uit=0,fout=null;
+      const enc=new VideoEncoder({output:()=>{uit++;},error:e=>{fout=e;}});
+      enc.configure(cfg);
+      for(let i=0;i<2;i++){const vf=new VideoFrame(testCanvas,{timestamp:Math.round(i*1000000/OPNAME_FPS),duration:Math.round(1000000/OPNAME_FPS),alpha:'discard'});enc.encode(vf,{keyFrame:i===0});vf.close();}
+      await Promise.race([enc.flush(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('time-out')),15000))]);
+      enc.close();
+      if(fout)throw fout;
+      if(uit<2){regels.push('✗ '+label+' — maar '+uit+' van 2 testbeeldjes terug');continue;}
+      regels.push('✓ '+label+' — WERKT');
+      gevonden=cfg;break;
+    }catch(e){regels.push('✗ '+label+' — fout: '+((e&&e.message)||e));}
+  }
+  return {gevonden:gevonden,rapport:regels.join('\n')};
+}
+
 async function startVliegOpname(){
   if(vliegOpname)return;
   if(!window.MediaRecorder&&!window.VideoEncoder){alert('Deze browser kan geen video opnemen.');return;}
@@ -380,9 +420,20 @@ async function startVliegOpname(){
   let encoder=null,webmChunks=[],encoderFouten=[];
   if(window.VideoEncoder&&window.VideoFrame){
     try{
-      const codec=afm.W>4096?'vp09.00.60.08':'vp09.00.51.08';
-      const cfg={codec:codec,width:afm.W,height:afm.H,bitrate:bitrate,framerate:OPNAME_FPS,keyframeInterval:90,hardwareAcceleration:'prefer-hardware',latencyMode:'quality'};
-      const sup=await VideoEncoder.isConfigSupported(cfg);
+      let cfg=null;
+      if(formaat==='vr360_3d_4k'){
+        const test=await vliegEncoderTest360_4K(afm.W,afm.H,bitrate);
+        if(test.gevonden){
+          cfg=test.gevonden;
+          if(!confirm('ENCODER-TEST VR360 3D 4K ('+afm.W+'×'+afm.H+')\n\n'+test.rapport+'\n\nMet de werkende configuratie wordt opgenomen via WebCodecs (exacte 30 fps).\n\nOK = opname starten, Annuleren = stoppen.'))return;
+        }else{
+          if(!confirm('ENCODER-TEST VR360 3D 4K ('+afm.W+'×'+afm.H+')\n\nGEEN enkele configuratie werkt:\n\n'+test.rapport+'\n\nDoorgaan kan alleen via MediaRecorder en dat geeft een schokkerige opname.\n\nOK = toch opnemen via MediaRecorder, Annuleren = stoppen.'))return;
+        }
+      }else{
+        const codec=afm.W>4096?'vp09.00.60.08':'vp09.00.51.08';
+        cfg={codec:codec,width:afm.W,height:afm.H,bitrate:bitrate,framerate:OPNAME_FPS,keyframeInterval:90,hardwareAcceleration:'prefer-hardware',latencyMode:'quality'};
+      }
+      const sup=cfg?await VideoEncoder.isConfigSupported(cfg):null;
       if(sup&&sup.supported){
         encoder=new VideoEncoder({
           output:(chunk,meta)=>{
