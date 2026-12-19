@@ -374,6 +374,7 @@ async function vliegEncoderTest360_4K(W,H,bitrate){
   const bitrates=[bitrate,40000000];
   const pogingen=[];
   // Eerst de huidige configuratie, daarna variaties in een vaste volgorde.
+  pogingen.push({codec:'vp09.00.51.08',hardwareAcceleration:'prefer-software',latencyMode:'quality',bitrate:bitrate});
   pogingen.push({codec:'vp09.00.60.08',hardwareAcceleration:'prefer-hardware',latencyMode:'quality',bitrate:bitrate});
   for(const hw of versnellingen)for(const niv of niveaus)for(const lat of latenties)for(const br of bitrates){
     const c={codec:'vp09.00.'+niv+'.08',hardwareAcceleration:hw,latencyMode:lat,bitrate:br};
@@ -401,7 +402,7 @@ async function vliegEncoderTest360_4K(W,H,bitrate){
       gevonden=cfg;break;
     }catch(e){regels.push('✗ '+label+' — fout: '+((e&&e.message)||e));}
   }
-  return {gevonden:gevonden,rapport:regels.join('\n')};
+  return {gevonden:gevonden,rapport:regels.join('\n'),direct:(!!gevonden&&regels.length===1)};
 }
 
 async function startVliegOpname(){
@@ -425,7 +426,7 @@ async function startVliegOpname(){
         const test=await vliegEncoderTest360_4K(afm.W,afm.H,bitrate);
         if(test.gevonden){
           cfg=test.gevonden;
-          if(!confirm('ENCODER-TEST VR360 3D 4K ('+afm.W+'×'+afm.H+')\n\n'+test.rapport+'\n\nMet de werkende configuratie wordt opgenomen via WebCodecs (exacte 30 fps).\n\nOK = opname starten, Annuleren = stoppen.'))return;
+          if(!test.direct&&!confirm('ENCODER-TEST VR360 3D 4K ('+afm.W+'×'+afm.H+')\n\n'+test.rapport+'\n\nMet de werkende configuratie wordt opgenomen via WebCodecs (exacte 30 fps).\n\nOK = opname starten, Annuleren = stoppen.'))return;
         }else{
           if(!confirm('ENCODER-TEST VR360 3D 4K ('+afm.W+'×'+afm.H+')\n\nGEEN enkele configuratie werkt:\n\n'+test.rapport+'\n\nDoorgaan kan alleen via MediaRecorder en dat geeft een schokkerige opname.\n\nOK = toch opnemen via MediaRecorder, Annuleren = stoppen.'))return;
         }
